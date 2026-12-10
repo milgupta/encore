@@ -8,7 +8,7 @@ const CH = [[45, [57, 60, 64]], [41, [53, 57, 60]], [48, [55, 60, 64]], [43, [55
 const VERSE = [[0, 69], [3, 72], [6, 72], [8, 74], [11, 72], [14, 69]], CHOR = [[0, 76], [6, 79], [8, 81], [12, 79]], CHOR2 = [[0, 76], [4, 74], [8, 72], [12, 74]];
 
 export class ShowAudio {
-	constructor() { this.ctx = null; this.step = 0; this.muffle = 18000; this.pan = 0; this.vol = 1; }
+	constructor() { this.ctx = null; this.step = 0; this.muffle = 18000; this.pan = 0; this.vol = 1; this.duck = 1; this.talkGain = null; }
 	init() {
 		if (this.ctx) return;
 		const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
@@ -98,11 +98,11 @@ export class ShowAudio {
 		// how the room sounds from where you stand
 		const cut = { hall: 18000, stage: 18000, wingE: 5200, wingW: 5200, corridor: 900, green: 420, shop: 420, office: 380 }[zone] || 18000;
 		const lvl = { hall: 1, wingE: 0.8, wingW: 0.8, corridor: 0.5, green: 0.32, shop: 0.32, office: 0.3 }[zone] || 1;
-		this.lp.frequency.setTargetAtTime(cut, now, 0.12); this.music.gain.setTargetAtTime(0.9 * lvl * (f.dead ? 0 : 1), now, 0.1);
+		this.lp.frequency.setTargetAtTime(cut, now, 0.12); this.music.gain.setTargetAtTime(0.9 * lvl * (f.dead ? 0 : 1) * this.duck, now, 0.1);
 		if (this.panner.pan) this.panner.pan.setTargetAtTime(this.pan, now, 0.08);
 		this.crowdLp.frequency.setTargetAtTime(Math.min(9000, cut), now, 0.12);
 		const bridge = t >= T.bridge && t < T.build;
-		this.crowd.gain.setTargetAtTime((f.dead ? 0.5 : bridge ? 0.09 : t > T.final ? 0.26 : 0.17) * lvl, now, 0.3);
+		this.crowd.gain.setTargetAtTime((f.dead ? 0.5 : bridge ? 0.09 : t > T.final ? 0.26 : 0.17) * lvl * (0.5 + this.duck * 0.5), now, 0.3);
 	}
 	deathSound(at) {
 		this.noise(at, 0.5, 1.0, { type: "bandpass", freq: 2400, q: 0.4, bus: this.master });
@@ -110,5 +110,33 @@ export class ShowAudio {
 		this.tone("sine", 2900, at + 0.1, 2.6, 0.3, { to: 3500, bus: this.master, attack: 0.3 });
 		this.noise(at + 0.5, 5, 0.9, { type: "bandpass", freq: 1900, to: 1200, q: 0.6, attack: 0.8, bus: this.master });
 	}
+	// Where you are and which way you face, so voices come from the right place.
+	listen(x, y, z, yaw) {
+		if (!this.ctx) return; const L = this.ctx.listener, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+		if (L.positionX) { L.positionX.value = x; L.positionY.value = y; L.positionZ.value = z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+		else if (L.setPosition) { L.setPosition(x, y, z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
+	}
+	// A wordless voice: one short vowel per syllable, shaped by formants, placed in 3D where the speaker stands. Returns its length in seconds.
+	babble(text, x, z, f0 = 140, rate = 1, vol = 1) {
+		if (!this.ctx || this.ctx.state !== "running") return 0.4 + text.length * 0.05;
+		this.hush();
+		const c = this.ctx, pan = c.createPanner(), out = c.createGain();
+		pan.panningModel = "HRTF"; pan.distanceModel = "inverse"; pan.refDistance = 1.6; pan.rolloffFactor = 1.1;
+		if (pan.positionX) { pan.positionX.value = x; pan.positionY.value = 1.65; pan.positionZ.value = z; } else pan.setPosition(x, 1.65, z);
+		out.gain.value = 0.85 * vol; out.connect(pan); pan.connect(this.master); this.talkGain = out;
+		const F = { a: [820, 1250], e: [520, 1850], i: [320, 2300], o: [500, 900], u: [360, 820], y: [330, 2100] };
+		let at = c.currentTime + 0.04, n = 0; const step = 0.15 / rate, words = text.split(" ");
+		for (const w of words) {
+			const syl = w.toLowerCase().match(/[aeiouy]+/g) || [], end = /[.?!]$/.test(w), ask = /\?$/.test(w);
+			syl.forEach((v, k) => {
+				const fm = F[v[0]] || F.a, last = end && k === syl.length - 1, f = f0 * (1 + Math.sin(n * 1.7) * 0.07 + (last ? (ask ? 0.16 : -0.14) : 0)), d = step * (last ? 1.5 : 1) * 0.92;
+				for (const [fc, g] of [[fm[0], 0.55], [fm[1], 0.3], [2900, 0.08]]) this.tone("sawtooth", f, at, d, g, { attack: 0.012, cut: fc, ftype: "bandpass", q: 7, bus: out, to: f * (last && !ask ? 0.9 : 1.02) });
+				at += step * (last ? 1.5 : 1); n++;
+			});
+			at += step * (end ? 2.6 : /,$/.test(w) ? 1.4 : 0.35);
+		}
+		return at - c.currentTime;
+	}
+	hush() { if (this.talkGain && this.ctx) { try { this.talkGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02); } catch (e) {} this.talkGain = null; } }
 	ui(freq = 880, dur = 0.09, g = 0.12) { if (this.ctx && this.ctx.state === "running") this.tone("sine", freq, this.ctx.currentTime, dur, g, { bus: this.master }); }
 }

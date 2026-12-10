@@ -9,7 +9,10 @@ Open `index.html` through any static server. Keyboard and mouse. Headphones help
 | Key | |
 |---|---|
 | W A S D, mouse | move, look |
-| Shift | run |
+| Shift, or double-tap W | run |
+| Space | jump |
+| C | sneak |
+| V | change view: first person, third person, facing you |
 | E | talk, examine |
 | Tab | notebook: clues, people, map, make your case |
 | F | torch |

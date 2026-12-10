@@ -205,8 +205,8 @@ export function buildWorld(scene, quality) {
 	marker("console", 1.4, 1.5, 14.6); marker("wingcam", -0.75, 1.95, 14.4); marker("setlist", -10.3, 2.15, -9.6);
 
 	// ---------- crowd ----------
-	const N = quality === "low" ? 500 : 1500, crowdU = { uT: { value: 0 }, uE: { value: 1 } };
-	const inject = (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uT = crowdU.uT; sh.uniforms.uE = crowdU.uE; sh.vertexShader = "attribute float aPh; uniform float uT; uniform float uE;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed.y += abs(sin(uT*3.14159 + aPh))*0.13*uE;"); }; return m; };
+	const N = quality === "low" ? 500 : 1500, crowdU = { uT: { value: 0 }, uE: { value: 1 }, uCam: { value: new THREE.Vector4(0, 0, 0, 0.2) } };
+	const inject = (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uT = crowdU.uT; sh.uniforms.uE = crowdU.uE; sh.uniforms.uCam = crowdU.uCam; sh.vertexShader = "attribute float aPh; uniform float uT; uniform float uE; uniform vec4 uCam;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed.y += abs(sin(uT*3.14159 + aPh))*0.13*uE;\n vec2 dC = instanceMatrix[3].xz - uCam.xy; vec2 dP = instanceMatrix[3].xz - uCam.zw; if (dot(dC,dC) < 1.0 || dot(dP,dP) < 0.3) transformed *= 0.0;"); }; return m; };
 	const ph = new Float32Array(N), pos = [];
 	for (let i = 0; i < N; i++) {
 		let x, z, tries = 0;
@@ -215,10 +215,11 @@ export function buildWorld(scene, quality) {
 		pos.push([x, z, 0.9 + Math.random() * 0.2]); ph[i] = Math.random() * 0.9;
 	}
 	const mkInst = (geo, m, count) => { const im = new THREE.InstancedMesh(geo.clone(), m, count); im.frustumCulled = false; scene.add(im); return im; };
-	const crowdBody = mkInst(CROWD.body, inject(new THREE.MeshStandardMaterial({ roughness: 0.88 })), N), crowdHead = mkInst(CROWD.head, inject(new THREE.MeshStandardMaterial({ roughness: 0.65 })), N), crowdHair = mkInst(CROWD.hair, inject(new THREE.MeshStandardMaterial({ roughness: 0.8 })), N);
+	const crowdBody = mkInst(CROWD.body, inject(new THREE.MeshStandardMaterial({ roughness: 0.88 })), N), crowdHead = mkInst(CROWD.head, inject(new THREE.MeshStandardMaterial({ roughness: 0.9, color: 0xa8a8a8 })), N), crowdHair = mkInst(CROWD.hair, inject(new THREE.MeshStandardMaterial({ roughness: 0.8 })), N);
 	const armIdx = []; for (let i = 0; i < N; i++) if (Math.random() < 0.32) armIdx.push(i);
-	const crowdArm = mkInst(CROWD.arm, inject(new THREE.MeshStandardMaterial({ roughness: 0.65 })), armIdx.length);
-	for (const im of [crowdBody, crowdHead, crowdHair]) im.geometry.setAttribute("aPh", new THREE.InstancedBufferAttribute(ph, 1));
+	const crowdArm = mkInst(CROWD.arm, inject(new THREE.MeshStandardMaterial({ roughness: 0.9, color: 0xa8a8a8 })), armIdx.length);
+	const crowdFace = mkInst(CROWD.face, inject(new THREE.MeshStandardMaterial({ roughness: 0.5, vertexColors: true, emissive: 0x100f0e })), N);
+	for (const im of [crowdBody, crowdHead, crowdHair, crowdFace]) im.geometry.setAttribute("aPh", new THREE.InstancedBufferAttribute(ph, 1));
 	crowdArm.geometry.setAttribute("aPh", new THREE.InstancedBufferAttribute(new Float32Array(armIdx.map((i) => ph[i])), 1));
 	const d = new THREE.Object3D(), col = new THREE.Color();
 	const shirts = [0x15151a, 0x1f2430, 0x2a1a22, 0x30303a, 0x5a1a1a, 0x1a2a2a, 0x6a6a74, 0x20203a, 0xd8d4c8, 0x7a5a1a, 0x1a3a5a, 0x3a1a4a], skins = [0xe9c3a6, 0xd9a886, 0xc08a66, 0x9a6a4a, 0x6b4630, 0xf0cfb6], hairs = [0x101010, 0x2a1c12, 0x4a3020, 0x8a5a2a, 0xd9c27a, 0x7a2a1a, 0x9a9a9c, 0x1a1a2a];
@@ -226,7 +227,7 @@ export function buildWorld(scene, quality) {
 	pos.forEach(([x, z, s], i) => {
 		const ry = Math.random() * 0.7 - 0.35;
 		d.position.set(x, 0, z); d.rotation.set(0, ry, 0); d.scale.set(s * (0.9 + Math.random() * 0.25), s, s); d.updateMatrix(); crowdBody.setMatrixAt(i, d.matrix); crowdBody.setColorAt(i, col.setHex(shirts[(i * 5 + (i >> 2)) % shirts.length]));
-		d.position.set(x, 1.665 * s, z); d.scale.setScalar(s); d.updateMatrix(); crowdHead.setMatrixAt(i, d.matrix); crowdHead.setColorAt(i, col.setHex(skinOf(i)));
+		d.position.set(x, 1.665 * s, z); d.scale.setScalar(s); d.updateMatrix(); crowdHead.setMatrixAt(i, d.matrix); crowdHead.setColorAt(i, col.setHex(skinOf(i))); crowdFace.setMatrixAt(i, d.matrix);
 		d.position.set(x, 1.675 * s, z); d.updateMatrix(); crowdHair.setMatrixAt(i, d.matrix); crowdHair.setColorAt(i, col.setHex(hairs[(i * 3 + (i >> 4)) % hairs.length]));
 	});
 	armIdx.forEach((i, k) => { const [x, z, s] = pos[i]; d.position.set(x + (k % 2 ? 0.21 : -0.21), 1.74 * s, z - 0.08); d.rotation.set(-0.3, 0, (k % 2 ? -0.25 : 0.25)); d.scale.setScalar(s); d.updateMatrix(); crowdArm.setMatrixAt(k, d.matrix); crowdArm.setColorAt(k, col.setHex(skinOf(i))); });
@@ -268,6 +269,7 @@ export function buildWorld(scene, quality) {
 		wallU.uT.value = t; wallU.uBeat.value = beat; wallU.uOn.value = dark ? 0 : level; wallU.uMode.value = kind === "verse" || kind === "intro" ? 0 : kind === "chorus" ? 1 : kind === "build" ? 3 : 2; wallU.uA.value.copy(cA); wallU.uB.value.copy(cB);
 		hemi.intensity = c.dead ? 0.7 : 0.55 + level * 0.2; houseL.intensity = c.dead ? 22 : kind === "intro" ? 26 * (1 - t / 16) + 9 : 9;
 		workE.intensity = workW.intensity = dark ? 3.2 : 5;
+		if (c.cam) crowdU.uCam.value.set(c.cam.x, c.cam.z, c.px, c.pz);
 		crowdU.uT.value = beat; crowdU.uE.value = c.dead ? 0 : kind === "bridge" ? 0.12 : big ? 1.25 : kind === "build" ? 0.3 + buildK : 0.65;
 		phones.material.opacity += ((kind === "bridge" && !c.dead ? 0.95 : 0) - phones.material.opacity) * 0.03;
 		safePlug.visible = !c.swapped; redPlug.visible = redCable.visible = c.swapped; faultyTape.visible = hooks[4].visible = !c.cableTaken;

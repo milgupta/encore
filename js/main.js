@@ -7,6 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { buildWorld, WALLS, zoneAt, inCrowd } from "./world.js";
 import { makePerson, giveProp, animate, nameTag } from "./people.js";
 import { ShowAudio } from "./audio.js";
+import { Voices } from "./voice.js";
 import { T, PEOPLE, CLUES, SUSPECTS, METHODS, OVERHEARD, buildSchedules, where, talk, judge, objective, sectionAt, clock } from "./story.js";
 
 const $ = (id) => document.getElementById(id);
@@ -40,12 +41,15 @@ function resize() {
 setupPost(); addEventListener("resize", resize); resize();
 
 // ---------- state ----------
-const audio = new ShowAudio();
+const audio = new ShowAudio(), voice = new Voices(audio);
 const s = { loop: 1, clues: {}, order: [], flags: {}, solved: false, saved: 0 };
 try { const sv = JSON.parse(localStorage.getItem("encore-save") || "null"); if (sv) { s.loop = sv.loop || 1; s.solved = !!sv.solved; s.saved = sv.saved || 0; for (const id of sv.order || []) if (CLUES[id]) { s.clues[id] = true; s.order.push(id); } } } catch (e) {}
 const save = () => { try { localStorage.setItem("encore-save", JSON.stringify({ loop: s.loop, solved: s.solved, order: s.order, saved: s.saved })); } catch (e) {} };
 let mode = "title", t = 0, dead = false, zap = 0, bookOpen = false, sch = buildSchedules(s.flags), torchOn = false, endShown = false;
-const player = { x: 0, z: 21, yaw: 0, pitch: 0 };
+const player = { x: 0, z: 21, y: 0, vx: 0, vz: 0, vy: 0, ground: true, sneak: false, yaw: 0, pitch: 0 };
+let view = 0, camDist = 0, eyeDrop = 0, fov = 72, sprintLatch = false, lastW = 0, land = 0;
+try { view = +(localStorage.getItem("encore-view") || 0) % 3; } catch (e) {}
+const VIEWS = ["First person", "Third person", "Facing you"];
 const keys = {};
 const prevented = () => s.flags.fixed || s.flags.juneWarned || s.flags.cassWarned;
 const swapped = () => !s.flags.juneWarned && !s.flags.fixed && t >= T.swapDone - 0.4;
@@ -57,6 +61,7 @@ for (const id in PEOPLE) {
 	if (PEOPLE[id].role || id === "bar") { P.tag = nameTag(PEOPLE[id].name, PEOPLE[id].role); P.g.add(P.tag); }
 	folk[id] = P;
 }
+const me = makePerson({ h: 1.0, skin: 0xd6a783, hair: 0x241a14, hairStyle: "short", lanyard: 0xff3d9a, shirt: 0x101014, pants: 0x16161c, shoes: 0x0a0a0a, boots: true, eyes: 0x4a3420 }); me.g.visible = false; scene.add(me.g);
 giveProp(folk.cass, "mic"); giveProp(folk.rhea, "guitar"); giveProp(folk.sam, "bass"); giveProp(folk.milo, "sticks"); giveProp(folk.dex, "phone"); giveProp(folk.ivy, "cable"); giveProp(folk.guardE, "clipboard");
 
 // ---------- things you can examine ----------
@@ -83,7 +88,7 @@ const THINGS = [
 const hud = { clock: $("clock").firstElementChild, sec: $("clock").children[1], bar: $("clock").children[2], goal: $("goal"), meta: $("meta"), prompt: $("prompt"), sub: $("sub"), toasts: $("toasts") };
 function toast(kicker, text) { const d = document.createElement("div"); d.className = "toast"; d.innerHTML = "<small></small>"; d.firstChild.textContent = kicker; d.appendChild(document.createTextNode(text)); hud.toasts.appendChild(d); setTimeout(() => d.remove(), 5200); audio.ui(1180, 0.12, 0.1); }
 function give(id) { if (!id || s.clues[id] || !CLUES[id]) return; s.clues[id] = true; s.order.push(id); toast("New clue", CLUES[id].title); save(); }
-let subUntil = 0;
+let subUntil = 0; const heard = new Set();
 function subtitle(text, secs = 4) { hud.sub.textContent = text; hud.sub.style.opacity = 1; subUntil = performance.now() + secs * 1000; }
 
 // ---------- dialogue ----------
@@ -93,6 +98,7 @@ function openDialog(d, x, z) {
 	dlg.el.querySelector("h4").textContent = d.who; dlg.el.querySelector("p").textContent = d.line; dlg.opts = (d.options || []).slice();
 	give(d.give); renderOpts();
 }
+const hearFrom = (id, text, quiet, as) => { const p = folk[id] && folk[id].now; if (!p) return; voice.say(as || id, text, { x: p.x, z: p.z, dist: Math.hypot(p.x - player.x, p.z - player.z), quiet }); };
 function renderOpts() {
 	const box = dlg.el.querySelector(".opts"); box.innerHTML = "";
 	dlg.opts.forEach((o, i) => { const b = document.createElement("button"); b.innerHTML = "<kbd>" + (i + 1) + "</kbd>"; b.appendChild(document.createTextNode(o.text)); b.onclick = () => choose(i); box.appendChild(b); });
@@ -100,11 +106,11 @@ function renderOpts() {
 }
 function choose(i) {
 	const o = dlg.opts[i]; if (!o) return;
-	dlg.el.querySelector("p").textContent = o.reply; give(o.clue);
+	dlg.el.querySelector("p").textContent = o.reply; give(o.clue); if (dlg.person) hearFrom(dlg.person, o.reply);
 	if (o.flag) { s.flags[o.flag] = true; sch = buildSchedules(s.flags); toast("Changed", o.flag === "fixed" ? "The stand mic is safe" : o.flag === "juneWarned" ? "June is staying at her desk" : "Cass will stay on the handheld"); }
 	dlg.opts.splice(i, 1); renderOpts(); audio.ui(660, 0.06, 0.08);
 }
-function closeDialog() { dlg.open = false; dlg.person = null; dlg.el.style.display = "none"; }
+function closeDialog() { if (dlg.person) voice.stop(); dlg.open = false; dlg.person = null; dlg.el.style.display = "none"; }
 
 // ---------- notebook ----------
 let tab = "clues", verdict = null, pick = { who: "", how: "" };
@@ -148,7 +154,7 @@ function card(html, starts) {
 }
 function begin(at) {
 	s.flags = {}; sch = buildSchedules(s.flags); t = at; dead = false; zap = 0; endShown = false; verdict = null;
-	player.x = 0; player.z = 21; player.yaw = 0; player.pitch = 0;
+	player.x = 0; player.z = 21; player.y = 0; player.vx = player.vz = player.vy = 0; player.ground = true; player.yaw = 0; player.pitch = 0; heard.clear(); voice.stop();
 	for (const id in folk) folk[id].lie = 0;
 	canvas.classList.remove("dead"); $("hudwrap").style.display = "block"; mode = "play";
 	audio.init(); audio.resume(); audio.seek(t); lockPointer();
@@ -198,17 +204,19 @@ addEventListener("mousemove", (e) => {
 });
 addEventListener("keydown", (e) => {
 	if (e.code === "Tab") { e.preventDefault(); if (mode === "play") openBook(!bookOpen); return; }
-	if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+	if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "F5"].includes(e.code) && mode === "play") e.preventDefault();
 	if (e.repeat) return;
 	keys[e.code] = true;
 	if (mode !== "play") return;
 	if (bookOpen) { if (e.code === "Escape" || e.code === "KeyN") openBook(false); return; }
 	if (e.code === "KeyN") openBook(true);
 	if (e.code === "KeyF") { torchOn = !torchOn; audio.ui(420, 0.04, 0.1); }
+	if (e.code === "KeyV" || e.code === "F5") { view = (view + 1) % 3; try { localStorage.setItem("encore-view", view); } catch (er) {} subtitle("View: " + VIEWS[view], 1.6); audio.ui(740, 0.05, 0.08); }
+	if (e.code === "KeyW") { const n = performance.now(); if (n - lastW < 300) sprintLatch = true; lastW = n; }
 	if (e.code === "KeyE" || e.code === "Enter") { if (dlg.open) closeDialog(); else interact(); }
 	if (dlg.open && /^Digit[1-9]$/.test(e.code)) choose(+e.code.slice(5) - 1);
 });
-addEventListener("keyup", (e) => { keys[e.code] = false; });
+addEventListener("keyup", (e) => { keys[e.code] = false; if (e.code === "KeyW") sprintLatch = false; });
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
 
 // ---------- interaction ----------
@@ -224,24 +232,32 @@ function findTarget() {
 function interact() {
 	if (!target) return;
 	if (target.kind === "thing") { const d = target.th.use(); openDialog(d, target.th.x, target.th.z); }
-	else { const d = talk(target.id, s, t, target.p); if (d) { openDialog({ who: PEOPLE[target.id].name, ...d }, target.p.x, target.p.z); dlg.person = target.id; } }
+	else { const d = talk(target.id, s, t, target.p); if (d) { openDialog({ who: PEOPLE[target.id].name, ...d }, target.p.x, target.p.z); dlg.person = target.id; hearFrom(target.id, d.line); } }
 	audio.ui(520, 0.05, 0.08);
 }
 
 // ---------- movement ----------
-function blocked(x, z) { const r = 0.34; for (const w of WALLS) if (x > w[0] - r && x < w[1] + r && z > w[2] - r && z < w[3] + r) return true; return false; }
-function move(dt) {
+function blocked(x, z, r = 0.34) { for (const w of WALLS) if (x > w[0] - r && x < w[1] + r && z > w[2] - r && z < w[3] + r) return true; return false; }
+function move(dt, frozen) {
 	const turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); player.yaw += turn * dt * 2.2;
-	let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-	const m = Math.hypot(f, r); if (!m) return 0; f /= m; r /= m;
-	let sp = keys.ShiftLeft || keys.ShiftRight ? 6.6 : 3.4; if (inCrowd(player.x, player.z)) sp *= 0.55;
-	const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), dx = (-sy * f + cy * r) * sp * dt, dz = (-cy * f - sy * r) * sp * dt;
-	if (!blocked(player.x + dx, player.z)) player.x += dx;
-	if (!blocked(player.x, player.z + dz)) player.z += dz;
-	return sp;
+	let f = frozen ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = frozen ? 0 : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+	const m = Math.hypot(f, r); if (m) { f /= m; r /= m; }
+	player.sneak = !frozen && !!keys.KeyC;
+	const sprint = !player.sneak && f > 0 && (keys.ShiftLeft || keys.ShiftRight || sprintLatch);
+	let sp = player.sneak ? 1.9 : sprint ? 8.2 : 4.6; if (inCrowd(player.x, player.z)) sp *= 0.7;
+	const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), k = 1 - Math.exp(-dt * (player.ground ? 13 : 3));
+	player.vx += ((-sy * f + cy * r) * sp - player.vx) * k; player.vz += ((-cy * f - sy * r) * sp - player.vz) * k;
+	if (!blocked(player.x + player.vx * dt, player.z)) player.x += player.vx * dt; else player.vx = 0;
+	if (!blocked(player.x, player.z + player.vz * dt)) player.z += player.vz * dt; else player.vz = 0;
+	// jump: hold Space to keep hopping
+	if (!frozen && keys.Space && player.ground) { player.vy = 7.3; player.ground = false; audio.ui(190, 0.07, 0.05); }
+	if (!player.ground) { player.vy -= 23 * dt; player.y += player.vy * dt; if (player.y <= 0) { land = Math.min(0.16, -player.vy * 0.016); player.y = 0; player.vy = 0; player.ground = true; audio.ui(95, 0.09, 0.1); } }
+	return { speed: Math.hypot(player.vx, player.vz), sprint };
 }
 
 // ---------- frame ----------
+let moving = 0, running = false, meT = 0;
+const v3 = new THREE.Vector3();
 let last = performance.now(), walkPh = 0, slow = 0, frames = 0, perfT = 0;
 function frame(now) {
 	requestAnimationFrame(frame);
@@ -249,7 +265,7 @@ function frame(now) {
 	const live = mode === "play" && !bookOpen;
 	if (live) {
 		t += dt;
-		const sp = dlg.open ? 0 : move(dt); walkPh += sp * dt * 1.9;
+		const mv = move(dt, dlg.open); moving = mv.speed; running = mv.sprint && mv.speed > 5; if (player.ground) walkPh += mv.speed * dt * 1.5;
 		if (dlg.open && Math.hypot(dlg.x - player.x, dlg.z - player.z) > 4.2) closeDialog();
 		// the death
 		if (!dead && !prevented() && t >= T.death) { dead = true; zap = 1; canvas.classList.add("dead"); give("death"); $("fade").style.transition = "none"; $("fade").style.opacity = 0.9; requestAnimationFrame(() => { $("fade").style.transition = "opacity 1.6s"; $("fade").style.opacity = 0; }); subtitle("3:04", 6); }
@@ -270,10 +286,10 @@ function frame(now) {
 		if (id === "cass" && dead) { P.lie = Math.min(1, P.lie + dt * 1.8); pose = "grab"; }
 		const pdx = player.x - p.x, pdz = player.z - p.z, pd = Math.hypot(pdx, pdz), look = {};
 		if (pd < 4.5 && Math.abs(p.y) < 0.5) { let a = Math.atan2(pdx, pdz) - P.g.rotation.y; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) < 1.9) { look.lookY = a; look.lookX = -0.08; } }
-		look.talking = dlg.open && dlg.person === id;
+		look.talking = voice.speaking(id); if (dlg.open && dlg.person === id && look.lookY === undefined) { let a = Math.atan2(pdx, pdz) - P.g.rotation.y; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; look.lookY = a; look.lookX = -0.05; }
 		animate(P, pose, now / 1000, beat, energy, look);
 		if (P.cable) P.cable.visible = t >= T.cableTaken && t < (s.flags.juneWarned ? 150 : T.swapDone);
-		if (P.tag) { const dd = Math.hypot(p.x - player.x, p.z - player.z); P.tag.material.opacity += ((dd < 5.5 && live ? 1 : 0) - P.tag.material.opacity) * 0.15; }
+		if (P.tag) { const dd = Math.hypot(p.x - player.x, p.z - player.z); P.tag.material.opacity += ((dd < 5.5 && live && !(dlg.open && dlg.person) ? 1 : 0) - P.tag.material.opacity) * 0.2; }
 	}
 
 	if (live) {
@@ -283,26 +299,49 @@ function frame(now) {
 		if (!s.flags.juneWarned && t >= T.swapStart && t <= T.swapDone && (zone === "wingE" || zone === "corridor") && di < 11) give("sawIvyDistro");
 		if (t > T.bridge + 2 && t < T.build && Math.hypot(folk.dex.now.x - player.x, folk.dex.now.z - player.z) < 6) give("dexAlibi");
 		if (!s.flags.juneWarned && t > T.juneLeaves + 6 && t < T.build && Math.hypot(16.3 - player.x, -10.5 - player.z) < 5) give("juneAway");
-		for (const [a, b, who, text, clue] of OVERHEARD) if (t >= a && t < b) { const p = folk[who].now; if (Math.hypot(p.x - player.x, p.z - player.z) < 8 && zoneAt(p.x, p.z) === zone) { if (who !== "june" || !s.flags.juneWarned) subtitle(text, 0.4); give(clue); } }
+		for (const [a, b, who, text, clue] of OVERHEARD) if (t >= a && t < b) { const p = folk[who].now; if (Math.hypot(p.x - player.x, p.z - player.z) < 8 && zoneAt(p.x, p.z) === zone) { if (who !== "june" || !s.flags.juneWarned) { subtitle(text, 0.4); if (!heard.has(text) && !dlg.person) { heard.add(text); const q = text.match(/"([^"]+)"/); hearFrom(who, q ? q[1] : text, true, /radio:/.test(text) ? "radio" : who); } } give(clue); } }
 		if (s.flags.juneWarned && t > 146 && t < 150.5 && (zone === "wingE" || zone === "corridor")) subtitle("June: \"Ivy. Shouldn't you be on stage? What's that in your hand?\"", 0.4);
 
 		target = dlg.open ? null : findTarget();
 		let label = "";
 		if (target) { if (target.kind === "thing") label = "Examine " + target.th.name; else if (talk(target.id, s, t, target.p)) label = "Talk to " + PEOPLE[target.id].name; else target = null; }
+		$("cross").style.opacity = dlg.open || view ? 0 : 1;
 		hud.prompt.style.opacity = label ? 1 : 0; if (label) hud.prompt.innerHTML = "<kbd>E</kbd>" + label;
 		hud.clock.textContent = clock(t); hud.sec.textContent = dead ? "Show stopped" : sectionAt(t)[1]; hud.bar.style.setProperty("--p", Math.min(100, t / T.loopEnd * 100) + "%");
 		hud.goal.textContent = objective(s); hud.meta.innerHTML = "Night <b>" + s.loop + "</b> &nbsp;·&nbsp; Clues <b>" + s.order.length + "</b>" + (s.solved ? " &nbsp;·&nbsp; <b>Solved</b>" : "");
 		if (performance.now() > subUntil) hud.sub.style.opacity = 0;
 	}
 
-	// camera
-	const bobY = Math.sin(walkPh * 2) * 0.035, shake = zap * 0.08;
-	camera.position.set(player.x + (Math.random() - 0.5) * shake, 1.68 + bobY + (Math.random() - 0.5) * shake, player.z);
-	camera.rotation.y = player.yaw; camera.rotation.x = player.pitch;
+	// camera: first person, over the shoulder, or facing you; a conversation always pulls in close on the speaker's face
+	const talkP = dlg.open && dlg.person ? folk[dlg.person] : null;
+	if (talkP) {
+		talkP.head.getWorldPosition(v3); const dx = v3.x - player.x, dz = v3.z - player.z, wy = Math.atan2(-dx, -dz), wp = Math.atan2(v3.y - 0.13 - (1.72 + player.y), Math.hypot(dx, dz));
+		let dy = wy - player.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+		const k = 1 - Math.exp(-dt * 7); player.yaw += dy * k; player.pitch += (wp - player.pitch) * k;
+	}
+	land = Math.max(0, land - dt * 0.9); eyeDrop += ((player.sneak ? 0.3 : 0) - eyeDrop) * Math.min(1, dt * 12);
+	const bobY = player.ground ? Math.sin(walkPh * 2) * 0.04 * Math.min(1, moving / 3) : 0, shake = zap * 0.08;
+	const hx = player.x, hy = 1.72 + player.y - eyeDrop - land + bobY, hz = player.z;
+	camDist += ((view === 0 || talkP || mode !== "play" ? 0 : 3.6) - camDist) * Math.min(1, dt * 9);
+	const front = view === 2, sgn = front ? 1 : -1, cp = Math.cos(player.pitch), fx = -Math.sin(player.yaw) * cp, fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw) * cp;
+	let d = 0; if (camDist > 0.05) for (let q = 0.2; q <= camDist + 0.001; q += 0.2) { const yy = hy + 0.25 + sgn * fy * q; if (blocked(hx + sgn * fx * q, hz + sgn * fz * q, 0.22) || yy < 0.3 || yy > (zone === "hall" || zone === "stage" ? 9 : 3.0)) break; d = Math.min(camDist, q); }
+	const lift = Math.min(1, d / 1.2) * 0.25;
+	camera.position.set(hx + sgn * fx * d + (Math.random() - 0.5) * shake, hy + lift + sgn * fy * d + (Math.random() - 0.5) * shake, hz + sgn * fz * d);
+	camera.rotation.y = player.yaw + (front && d > 0.3 ? Math.PI : 0); camera.rotation.x = front && d > 0.3 ? -player.pitch : player.pitch;
+	const wantFov = talkP ? 40 : running ? 80 : 72; if (Math.abs(wantFov - fov) > 0.05) { fov += (wantFov - fov) * Math.min(1, dt * 7); camera.fov = fov; camera.updateProjectionMatrix(); }
 	torch.intensity += ((torchOn ? 60 : 0) - torch.intensity) * 0.3;
+	// your own body, visible once the camera has pulled back
+	me.g.visible = d > 0.9;
+	if (me.g.visible) {
+		me.g.position.set(player.x, player.y, player.z); me.g.rotation.y = player.yaw + Math.PI;
+		meT += dt * (moving > 0.5 ? Math.max(0.45, moving / 4.6) : 1); animate(me, !player.ground ? "jump" : moving > 0.5 ? "walk" : "idle", meT, beat, 0, { crouch: player.sneak });
+		me.head.rotation.x += -player.pitch * 0.55;
+	}
+	audio.listen(camera.position.x, camera.position.y, camera.position.z, camera.rotation.y);
+	audio.duck += ((voice.speaking() ? 0.42 : 1) - audio.duck) * Math.min(1, dt * 6);
 
 	const cass = folk.cass.now;
-	world.update({ t, dt, dead, zap, cass, swapped: swapped(), cableTaken: t >= T.cableTaken, finale: prevented() && t >= T.final, near: (x, z) => Math.hypot(x - player.x, z - player.z) });
+	world.update({ cam: camera.position, px: player.x, pz: player.z, t, dt, dead, zap, cass, swapped: swapped(), cableTaken: t >= T.cableTaken, finale: prevented() && t >= T.final, near: (x, z) => Math.hypot(x - player.x, z - player.z) });
 	const stageDx = -player.x, stageDz = -12 - player.z, ang = Math.atan2(stageDx, -stageDz) - player.yaw;
 	audio.pan = zone === "hall" ? Math.max(-0.6, Math.min(0.6, -Math.sin(ang) * 0.7)) : 0;
 	if (live) audio.update(t, { dead, vocal: cass.y > 0.5 && !dead, guitar: folk.rhea.now.y > 0.5, saved: prevented() }, zone);
@@ -315,4 +354,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // test hooks
-window.__encore = { s, folk, get t() { return t; }, get mode() { return mode; }, get dead() { return dead; }, setTime(v) { t = v; audio.seek(v); }, tp(x, z, yaw = 0, pitch = 0) { player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; }, use(id) { const th = THINGS.find((q) => q.id === id); const d = th.use(); openDialog(d, th.x, th.z); return d; }, talkTo(id) { const p = folk[id].now; const d = talk(id, s, t, p); if (d) openDialog({ who: PEOPLE[id].name, ...d }, player.x, player.z); return d; }, choose, closeDialog, begin, judge: (w, h) => { const v = judge(s, w, h); if (v.ok) s.solved = true; return v; }, give };
+window.__encore = { s, folk, get t() { return t; }, get mode() { return mode; }, get dead() { return dead; }, setTime(v) { t = v; audio.seek(v); }, tp(x, z, yaw = 0, pitch = 0) { player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; }, use(id) { const th = THINGS.find((q) => q.id === id); const d = th.use(); openDialog(d, th.x, th.z); return d; }, talkTo(id) { const p = folk[id].now; const d = talk(id, s, t, p); if (d) openDialog({ who: PEOPLE[id].name, ...d }, player.x, player.z); return d; }, choose, closeDialog, begin, voice, me, player, setView(v) { view = v; }, interact() { target = findTarget(); interact(); }, judge: (w, h) => { const v = judge(s, w, h); if (v.ok) s.solved = true; return v; }, give };
