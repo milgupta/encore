@@ -14,17 +14,17 @@ export const STAGE_Y = 1.3;
 const S = STAGE_Y;
 
 export const PEOPLE = {
-	cass: { name: "Cass Calder", role: "Lead vocals", look: { shirt: 0xe8e2d4, pants: 0x18181c, hair: 0xb8372e, shoes: 0x111111, skin: 0xe6b99a } },
-	rhea: { name: "Rhea Vance", role: "Guitar", look: { shirt: 0x7a1f2b, pants: 0x101014, hair: 0x15110f, shoes: 0x0a0a0a, skin: 0xc68e6a } },
-	ivy: { name: "Ivy Sol", role: "Keys", look: { shirt: 0x2f4f6f, pants: 0x1a1a22, hair: 0xd9c27a, shoes: 0xf4f4f0, skin: 0xf0cdb4 } },
-	milo: { name: "Milo Okafor", role: "Drums", look: { shirt: 0x20242c, pants: 0x14141a, hair: 0x0c0c0c, shoes: 0x0a0a0a, skin: 0x6b4630 } },
-	sam: { name: "Sam Ortiz", role: "Bass", look: { shirt: 0x3a3a40, pants: 0x202026, hair: 0x2a1c12, shoes: 0x0a0a0a, skin: 0xb98463 } },
-	june: { name: "June Park", role: "Monitor engineer", look: { shirt: 0x0e0e10, pants: 0x0e0e10, hair: 0x101010, shoes: 0x0a0a0a, skin: 0xe2bd9c } },
-	tobe: { name: "Tobe Reyes", role: "Lighting", look: { shirt: 0x0e0e10, pants: 0x1c1c20, hair: 0x33261c, shoes: 0x0a0a0a, skin: 0xbd8a68 } },
-	dex: { name: "Dex Marlow", role: "Tour manager", look: { shirt: 0x8d8f96, pants: 0x23252b, hair: 0x6f6f70, shoes: 0x1c120c, skin: 0xdcb394 } },
-	guardE: { name: "Security", role: "", look: { shirt: 0xd8c21a, pants: 0x0e0e10, hair: 0x0e0e0e, shoes: 0x0a0a0a, skin: 0x8a5d42 } },
-	guardW: { name: "Security", role: "", look: { shirt: 0xd8c21a, pants: 0x0e0e10, hair: 0x2a2a2a, shoes: 0x0a0a0a, skin: 0xe0b896 } },
-	bar: { name: "Bartender", role: "", look: { shirt: 0x1a1a1a, pants: 0x0e0e10, hair: 0x7a3b1e, shoes: 0x0a0a0a, skin: 0xe8c3a6 } },
+	cass: { name: "Cass Calder", role: "Lead vocals", look: { build: "f", h: 0.97, skin: 0xe9bfa2, hair: 0xb8372e, hairStyle: "long", shirt: 0xf2ede2, jacket: 0xbfc4cc, tee: 0xf2ede2, pants: 0x15151a, shoes: 0x111111, boots: true, eyes: 0x2f5a4a } },
+	rhea: { name: "Rhea Vance", role: "Guitar", look: { build: "f", h: 1.0, skin: 0xc68e6a, hair: 0x15110f, hairStyle: "bob", shirt: 0x1a1a1e, jacket: 0x7a1f2b, tee: 0x1a1a1e, pants: 0x101014, shoes: 0x0a0a0a, boots: true } },
+	ivy: { name: "Ivy Sol", role: "Keys", look: { build: "f", h: 0.95, skin: 0xf0cdb4, hair: 0xd9c27a, hairStyle: "bun", shirt: 0x2f4f6f, sleeves: "long", pants: 0x1a1a22, shoes: 0xf6f6f2, soles: 0xdcdcd6, eyes: 0x3a5a7a } },
+	milo: { name: "Milo Okafor", role: "Drums", look: { h: 1.04, skin: 0x6b4630, hair: 0x0c0c0c, hairStyle: "buzz", beard: true, shirt: 0x20242c, sleeves: "none", pants: 0x14141a, shoes: 0x0a0a0a } },
+	sam: { name: "Sam Ortiz", role: "Bass", look: { h: 1.02, skin: 0xb98463, hair: 0x2a1c12, hairStyle: "short", hat: "beanie", hatColor: 0x3a2a4a, shirt: 0x3a3a40, sleeves: "long", pants: 0x202026, shoes: 0x0a0a0a } },
+	june: { name: "June Park", role: "Monitor engineer", look: { build: "f", h: 0.96, skin: 0xe2bd9c, hair: 0x101010, hairStyle: "ponytail", headset: true, lanyard: 0xff3d9a, shirt: 0x0e0e10, pants: 0x0e0e10, shoes: 0x0a0a0a, boots: true } },
+	tobe: { name: "Tobe Reyes", role: "Lighting", look: { h: 1.03, skin: 0xbd8a68, hair: 0x33261c, hairStyle: "curly", beard: true, headset: true, lanyard: 0xff3d9a, shirt: 0x0e0e10, jacket: 0x17171b, tee: 0x2a2a30, pants: 0x1c1c20, shoes: 0x0a0a0a, boots: true } },
+	dex: { name: "Dex Marlow", role: "Tour manager", look: { h: 1.01, skin: 0xdcb394, hair: 0x8a8a8c, hairStyle: "receding", glasses: true, lanyard: 0xffd76a, shirt: 0xe6e8ee, jacket: 0x4a4d57, tee: 0xe6e8ee, pants: 0x23252b, shoes: 0x2a1a10 } },
+	guardE: { name: "Security", role: "", look: { h: 1.08, skin: 0x8a5d42, hair: 0x0e0e0e, hairStyle: "buzz", hat: "cap", vest: 0xd8e01a, headset: true, shirt: 0x0e0e10, sleeves: "long", pants: 0x0e0e10, shoes: 0x0a0a0a, boots: true } },
+	guardW: { name: "Security", role: "", look: { h: 1.05, skin: 0xe0b896, hair: 0x2a2a2a, hairStyle: "short", beard: true, hat: "cap", vest: 0xd8e01a, shirt: 0x0e0e10, sleeves: "long", pants: 0x0e0e10, shoes: 0x0a0a0a, boots: true } },
+	bar: { name: "Bartender", role: "", look: { build: "f", h: 0.98, skin: 0xe8c3a6, hair: 0x7a3b1e, hairStyle: "curly", shirt: 0xf2f2f2, apron: 0x15151a, pants: 0x0e0e10, shoes: 0x0a0a0a } },
 };
 
 // ---------- schedules ----------

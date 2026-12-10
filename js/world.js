@@ -1,6 +1,7 @@
 // The Meridian: hall, stage, wings, backstage. Geometry, colliders, the lighting rig and the crowd.
 import * as THREE from "three";
 import { STAGE_Y, T } from "./story.js";
+import { CROWD } from "./people.js";
 
 export const WALLS = [];           // [x0, x1, z0, z1] the player cannot enter
 const solid = (x0, x1, z0, z1) => WALLS.push([Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1)]);
@@ -206,27 +207,30 @@ export function buildWorld(scene, quality) {
 	// ---------- crowd ----------
 	const N = quality === "low" ? 500 : 1500, crowdU = { uT: { value: 0 }, uE: { value: 1 } };
 	const inject = (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uT = crowdU.uT; sh.uniforms.uE = crowdU.uE; sh.vertexShader = "attribute float aPh; uniform float uT; uniform float uE;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed.y += abs(sin(uT*3.14159 + aPh))*0.13*uE;"); }; return m; };
-	const bodyG = new THREE.CapsuleGeometry(0.2, 0.95, 3, 8), headG = new THREE.SphereGeometry(0.115, 10, 8), armG = new THREE.CapsuleGeometry(0.045, 0.55, 2, 6);
 	const ph = new Float32Array(N), pos = [];
 	for (let i = 0; i < N; i++) {
 		let x, z, tries = 0;
 		do { const front = Math.random() < 0.74; x = (Math.random() * 2 - 1) * (front ? 16 : 18.5); z = front ? -4.7 + Math.pow(Math.random(), 1.35) * 17.5 : 13 + Math.random() * 12.5; tries++; }
 		while (tries < 20 && ((Math.abs(x) < 5 && z > 13 && z < 19) || (x > 8 && z > 25)));
-		pos.push([x, z, 0.92 + Math.random() * 0.16]); ph[i] = Math.random() * 0.9;
+		pos.push([x, z, 0.9 + Math.random() * 0.2]); ph[i] = Math.random() * 0.9;
 	}
-	const mkInst = (geo, m, count) => { const g2 = geo.clone(); const im = new THREE.InstancedMesh(g2, m, count); im.frustumCulled = false; scene.add(im); return im; };
-	const crowdBody = mkInst(bodyG, inject(new THREE.MeshStandardMaterial({ roughness: 0.9 })), N), crowdHead = mkInst(headG, inject(new THREE.MeshStandardMaterial({ color: 0xa07a62, roughness: 0.7 })), N);
-	const armIdx = []; for (let i = 0; i < N; i++) if (Math.random() < 0.3) armIdx.push(i);
-	const crowdArm = mkInst(armG, inject(new THREE.MeshStandardMaterial({ color: 0xa07a62, roughness: 0.7 })), armIdx.length);
-	crowdBody.geometry.setAttribute("aPh", new THREE.InstancedBufferAttribute(ph, 1)); crowdHead.geometry.setAttribute("aPh", new THREE.InstancedBufferAttribute(ph, 1));
+	const mkInst = (geo, m, count) => { const im = new THREE.InstancedMesh(geo.clone(), m, count); im.frustumCulled = false; scene.add(im); return im; };
+	const crowdBody = mkInst(CROWD.body, inject(new THREE.MeshStandardMaterial({ roughness: 0.88 })), N), crowdHead = mkInst(CROWD.head, inject(new THREE.MeshStandardMaterial({ roughness: 0.65 })), N), crowdHair = mkInst(CROWD.hair, inject(new THREE.MeshStandardMaterial({ roughness: 0.8 })), N);
+	const armIdx = []; for (let i = 0; i < N; i++) if (Math.random() < 0.32) armIdx.push(i);
+	const crowdArm = mkInst(CROWD.arm, inject(new THREE.MeshStandardMaterial({ roughness: 0.65 })), armIdx.length);
+	for (const im of [crowdBody, crowdHead, crowdHair]) im.geometry.setAttribute("aPh", new THREE.InstancedBufferAttribute(ph, 1));
 	crowdArm.geometry.setAttribute("aPh", new THREE.InstancedBufferAttribute(new Float32Array(armIdx.map((i) => ph[i])), 1));
-	const d = new THREE.Object3D(), col = new THREE.Color(), shirts = [0x15151a, 0x1f2430, 0x2a1a22, 0x30303a, 0x4a1a1a, 0x1a2a2a, 0x555560, 0x20203a];
+	const d = new THREE.Object3D(), col = new THREE.Color();
+	const shirts = [0x15151a, 0x1f2430, 0x2a1a22, 0x30303a, 0x5a1a1a, 0x1a2a2a, 0x6a6a74, 0x20203a, 0xd8d4c8, 0x7a5a1a, 0x1a3a5a, 0x3a1a4a], skins = [0xe9c3a6, 0xd9a886, 0xc08a66, 0x9a6a4a, 0x6b4630, 0xf0cfb6], hairs = [0x101010, 0x2a1c12, 0x4a3020, 0x8a5a2a, 0xd9c27a, 0x7a2a1a, 0x9a9a9c, 0x1a1a2a];
+	const skinOf = (i) => skins[(i * 7 + (i >> 3)) % skins.length];
 	pos.forEach(([x, z, s], i) => {
-		d.position.set(x, 0.72 * s, z); d.rotation.set(0, Math.random() * 0.5 - 0.25, 0); d.scale.set(s, s, s * 0.7); d.updateMatrix(); crowdBody.setMatrixAt(i, d.matrix); crowdBody.setColorAt(i, col.setHex(shirts[i % shirts.length]));
-		d.position.set(x, 1.56 * s, z); d.scale.setScalar(s); d.updateMatrix(); crowdHead.setMatrixAt(i, d.matrix);
+		const ry = Math.random() * 0.7 - 0.35;
+		d.position.set(x, 0, z); d.rotation.set(0, ry, 0); d.scale.set(s * (0.9 + Math.random() * 0.25), s, s); d.updateMatrix(); crowdBody.setMatrixAt(i, d.matrix); crowdBody.setColorAt(i, col.setHex(shirts[(i * 5 + (i >> 2)) % shirts.length]));
+		d.position.set(x, 1.665 * s, z); d.scale.setScalar(s); d.updateMatrix(); crowdHead.setMatrixAt(i, d.matrix); crowdHead.setColorAt(i, col.setHex(skinOf(i)));
+		d.position.set(x, 1.675 * s, z); d.updateMatrix(); crowdHair.setMatrixAt(i, d.matrix); crowdHair.setColorAt(i, col.setHex(hairs[(i * 3 + (i >> 4)) % hairs.length]));
 	});
-	armIdx.forEach((i, k) => { const [x, z, s] = pos[i]; d.position.set(x + (k % 2 ? 0.2 : -0.2), 1.78 * s, z - 0.06); d.rotation.set(-0.25, 0, (k % 2 ? -0.22 : 0.22)); d.scale.setScalar(s); d.updateMatrix(); crowdArm.setMatrixAt(k, d.matrix); });
-	const phonePts = []; pos.forEach(([x, z, s], i) => { if (i % 7 === 0) phonePts.push(x + 0.15, 1.95 * s, z - 0.1); });
+	armIdx.forEach((i, k) => { const [x, z, s] = pos[i]; d.position.set(x + (k % 2 ? 0.21 : -0.21), 1.74 * s, z - 0.08); d.rotation.set(-0.3, 0, (k % 2 ? -0.25 : 0.25)); d.scale.setScalar(s); d.updateMatrix(); crowdArm.setMatrixAt(k, d.matrix); crowdArm.setColorAt(k, col.setHex(skinOf(i))); });
+	const phonePts = []; pos.forEach(([x, z, s], i) => { if (i % 7 === 0) phonePts.push(x + 0.15, 2.08 * s, z - 0.1); });
 	const phoneGeo = new THREE.BufferGeometry(); phoneGeo.setAttribute("position", new THREE.Float32BufferAttribute(phonePts, 3));
 	const phones = new THREE.Points(phoneGeo, new THREE.PointsMaterial({ color: 0xfff4dd, size: 0.16, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); scene.add(phones);
 	// confetti for the finale
@@ -257,8 +261,8 @@ export function buildWorld(scene, quality) {
 			h.beam.material.uniforms.uC.value.copy(colr); h.beam.material.uniforms.uI.value = I * (big ? 1 : 0.6);
 			if (h.light) { h.light.color.copy(colr); h.light.intensity = I * 1500; h.light.target.position.copy(h.tgt); }
 		});
-		wash.forEach((l, i) => { l.intensity = level * (big ? 400 : 250) * (0.8 + 0.2 * pulse); l.color.copy(i === 1 ? cB : cA).lerp(WHITE, 0.55); });
-		follow.intensity = dark ? 0 : level * 3200; follow.target.position.set(c.cass.x, c.cass.y + 1.2, c.cass.z);
+		wash.forEach((l, i) => { l.intensity = level * (big ? 250 : 170) * (0.8 + 0.2 * pulse); l.color.copy(i === 1 ? cB : cA).lerp(WHITE, 0.55); });
+		follow.intensity = dark ? 0 : level * 620; follow.target.position.set(c.cass.x, c.cass.y + 1.2, c.cass.z);
 		strobe.color.copy(big ? cB : cA).lerp(WHITE, 0.5); strobe.intensity = c.dead ? 0 : level * (big ? 150 : 50) * (0.35 + 0.65 * pulse) + (big && Math.floor(beat * 4) % 8 === 0 && pulse > 0.6 ? 340 : 0);
 		zap.intensity = c.zap * 2200;
 		wallU.uT.value = t; wallU.uBeat.value = beat; wallU.uOn.value = dark ? 0 : level; wallU.uMode.value = kind === "verse" || kind === "intro" ? 0 : kind === "chorus" ? 1 : kind === "build" ? 3 : 2; wallU.uA.value.copy(cA); wallU.uB.value.copy(cB);

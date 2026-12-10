@@ -20,6 +20,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x020203); scene.fog = new THREE.FogExp2(0x05060c, 0.02);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 120); camera.rotation.order = "YXZ"; scene.add(camera);
 const torch = new THREE.SpotLight(0xfff2dc, 0, 16, 0.42, 0.6, 1.4); camera.add(torch); torch.position.set(0.15, -0.1, 0); camera.add(torch.target); torch.target.position.set(0, 0, -1);
+const fill = new THREE.PointLight(0xfff1e2, 2.4, 5.5, 1.6); camera.add(fill);   // a little bounce so faces near you are readable in every room
 const world = buildWorld(scene, quality);
 let composer = null, bloom = null;
 function setupPost() {
@@ -56,7 +57,7 @@ for (const id in PEOPLE) {
 	if (PEOPLE[id].role || id === "bar") { P.tag = nameTag(PEOPLE[id].name, PEOPLE[id].role); P.g.add(P.tag); }
 	folk[id] = P;
 }
-giveProp(folk.cass, "mic"); giveProp(folk.rhea, "guitar"); giveProp(folk.sam, "bass"); giveProp(folk.milo, "sticks"); giveProp(folk.dex, "phone"); giveProp(folk.ivy, "cable");
+giveProp(folk.cass, "mic"); giveProp(folk.rhea, "guitar"); giveProp(folk.sam, "bass"); giveProp(folk.milo, "sticks"); giveProp(folk.dex, "phone"); giveProp(folk.ivy, "cable"); giveProp(folk.guardE, "clipboard");
 
 // ---------- things you can examine ----------
 const THINGS = [
@@ -103,7 +104,7 @@ function choose(i) {
 	if (o.flag) { s.flags[o.flag] = true; sch = buildSchedules(s.flags); toast("Changed", o.flag === "fixed" ? "The stand mic is safe" : o.flag === "juneWarned" ? "June is staying at her desk" : "Cass will stay on the handheld"); }
 	dlg.opts.splice(i, 1); renderOpts(); audio.ui(660, 0.06, 0.08);
 }
-function closeDialog() { dlg.open = false; dlg.el.style.display = "none"; }
+function closeDialog() { dlg.open = false; dlg.person = null; dlg.el.style.display = "none"; }
 
 // ---------- notebook ----------
 let tab = "clues", verdict = null, pick = { who: "", how: "" };
@@ -223,7 +224,7 @@ function findTarget() {
 function interact() {
 	if (!target) return;
 	if (target.kind === "thing") { const d = target.th.use(); openDialog(d, target.th.x, target.th.z); }
-	else { const d = talk(target.id, s, t, target.p); if (d) openDialog({ who: PEOPLE[target.id].name, ...d }, target.p.x, target.p.z); }
+	else { const d = talk(target.id, s, t, target.p); if (d) { openDialog({ who: PEOPLE[target.id].name, ...d }, target.p.x, target.p.z); dlg.person = target.id; } }
 	audio.ui(520, 0.05, 0.08);
 }
 
@@ -267,7 +268,10 @@ function frame(now) {
 		let pose = p.pose;
 		if (dead && ["sing", "guitar", "keys", "drums"].includes(pose)) pose = "stand";
 		if (id === "cass" && dead) { P.lie = Math.min(1, P.lie + dt * 1.8); pose = "grab"; }
-		animate(P, pose, now / 1000, beat, energy);
+		const pdx = player.x - p.x, pdz = player.z - p.z, pd = Math.hypot(pdx, pdz), look = {};
+		if (pd < 4.5 && Math.abs(p.y) < 0.5) { let a = Math.atan2(pdx, pdz) - P.g.rotation.y; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) < 1.9) { look.lookY = a; look.lookX = -0.08; } }
+		look.talking = dlg.open && dlg.person === id;
+		animate(P, pose, now / 1000, beat, energy, look);
 		if (P.cable) P.cable.visible = t >= T.cableTaken && t < (s.flags.juneWarned ? 150 : T.swapDone);
 		if (P.tag) { const dd = Math.hypot(p.x - player.x, p.z - player.z); P.tag.material.opacity += ((dd < 5.5 && live ? 1 : 0) - P.tag.material.opacity) * 0.15; }
 	}
