@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ENCORE</title>
+<meta name="claude:search" content="ENCORE is a first-person time-loop murder mystery set at a live concert. You walk a 3D arena and its backstage during one three-minute song, watch where the band and crew go, read clues, question people, and work out who makes the singer's microphone lethal, then stop it on a later loop. Dark concert lighting with beams, a crowd and synthesised live music. A detective game, immersive sim, or loop mystery played with WASD and the mouse.">
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: "DM Sans"; src: url("fonts/dm-sans.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
+:root { color-scheme: dark; --ink: #fff; --mute: rgba(255,255,255,.66); --line: rgba(255,255,255,.14); --gold: #ffd76a; --mint: #5dffb0; --pink: #ff3d9a; --glass: rgba(10,10,14,.78); --font: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: var(--ink); font: 16px/1.5 var(--font); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; }
+canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; transition: filter 1.2s; }
+canvas#view.dead { filter: grayscale(0.85) contrast(1.15) brightness(0.8); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.hud { position: fixed; pointer-events: none; z-index: 5; text-shadow: 0 1px 8px #000; }
+#clock { left: 26px; top: 22px; }
+#clock b { display: block; font-size: 44px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+#clock span { font-size: 12px; letter-spacing: .28em; text-transform: uppercase; color: var(--mute); }
+#clock i { display: block; width: 190px; height: 3px; background: rgba(255,255,255,.18); margin-top: 10px; border-radius: 3px; position: relative; font-style: normal; }
+#clock i::after { content: ""; position: absolute; left: var(--p, 0%); top: -4px; width: 3px; height: 11px; background: #fff; border-radius: 2px; }
+#clock i::before { content: ""; position: absolute; left: 95.3%; top: -3px; width: 2px; height: 9px; background: var(--pink); }
+#meta { right: 26px; top: 24px; text-align: right; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; color: var(--mute); }
+#meta b { color: #fff; font-weight: 600; }
+#goal { left: 50%; top: 22px; transform: translateX(-50%); max-width: min(560px, 46vw); text-align: center; font-size: 14.5px; color: rgba(255,255,255,.86); background: var(--glass); padding: 8px 16px; border-radius: 100px; border: 1px solid var(--line); text-shadow: none; }
+#cross { left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgba(255,255,255,.75); }
+#prompt { left: 50%; bottom: 23%; transform: translateX(-50%); font-size: 15px; background: var(--glass); padding: 8px 16px; border-radius: 100px; border: 1px solid var(--line); text-shadow: none; opacity: 0; transition: opacity .15s; white-space: nowrap; }
+#prompt kbd, .keys kbd, #dialog kbd { font: 600 12px var(--font); background: #fff; color: #000; border-radius: 5px; padding: 2px 7px; margin-right: 8px; }
+#sub { left: 50%; bottom: 13%; transform: translateX(-50%); max-width: min(760px, 80vw); text-align: center; font-size: 18px; font-style: italic; color: #fff; opacity: 0; transition: opacity .3s; }
+#toasts { right: 26px; top: 74px; display: grid; gap: 8px; justify-items: end; }
+.toast { background: var(--glass); border: 1px solid var(--line); border-left: 3px solid var(--gold); padding: 9px 14px; border-radius: 12px; font-size: 14px; text-shadow: none; animation: tin .3s ease; max-width: 320px; }
+.toast small { display: block; font-size: 10.5px; letter-spacing: .24em; text-transform: uppercase; color: var(--gold); }
+@keyframes tin { from { transform: translateX(20px); opacity: 0; } }
+#dialog { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(720px, calc(100vw - 40px)); z-index: 8; background: var(--glass); border: 1px solid var(--line); border-radius: 24px; padding: 20px 24px; backdrop-filter: blur(14px); display: none; }
+#dialog h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: .26em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+#dialog p { margin: 0; font-size: 18px; line-height: 1.45; }
+#dialog .opts { display: grid; gap: 6px; margin-top: 14px; }
+#dialog .opts button { text-align: left; background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 14px; padding: 9px 14px; font-size: 15px; }
+#dialog .opts button:hover { background: rgba(255,255,255,.16); }
+.screen { position: fixed; inset: 0; z-index: 20; display: none; place-items: center; text-align: center; padding: 24px; background: #000; overflow: auto; }
+#title { display: grid; background: radial-gradient(900px 500px at 50% 20%, rgba(130,131,255,.3), transparent 70%), radial-gradient(700px 420px at 70% 80%, rgba(255,61,154,.18), transparent 70%), #000; }
+#title h1 { font-size: clamp(80px, 17vw, 220px); letter-spacing: -.06em; line-height: .86; margin: 0; font-weight: 600; }
+#title p.tag { font-size: clamp(17px, 2vw, 22px); color: var(--mute); max-width: 46ch; margin: 22px auto 0; }
+.eyebrow { font-size: 12px; letter-spacing: .32em; text-transform: uppercase; color: var(--mint); font-weight: 600; margin: 0 0 18px; }
+.btn { display: inline-flex; align-items: center; height: 54px; padding: 0 30px; border-radius: 100px; border: 0; font-weight: 600; font-size: 17px; background: linear-gradient(100deg, #8283ff, #0b86ff); box-shadow: 0 14px 40px rgba(11,134,255,.35); margin-top: 30px; }
+.btn.ghost { background: rgba(255,255,255,.14); box-shadow: none; margin-left: 8px; }
+.keys { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; margin-top: 30px; color: var(--mute); font-size: 14px; }
+.keys kbd { margin-right: 6px; }
+.fine { color: rgba(255,255,255,.45); font-size: 13px; margin-top: 22px; }
+#card .in, #end .in { max-width: 640px; }
+#card h2, #end h2 { font-size: clamp(40px, 7vw, 84px); letter-spacing: -.055em; line-height: .95; margin: 0 0 22px; font-weight: 600; }
+#card p, #end p { font-size: 19px; color: rgba(255,255,255,.82); margin: 0 0 14px; }
+#card .starts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 26px; }
+#card .starts button { height: 48px; padding: 0 22px; border-radius: 100px; border: 1px solid var(--line); background: rgba(255,255,255,.1); font-weight: 600; }
+#card .starts button:first-child { background: linear-gradient(100deg, #8283ff, #0b86ff); border-color: transparent; }
+#book { position: fixed; inset: 0; z-index: 15; display: none; background: rgba(0,0,0,.72); backdrop-filter: blur(10px); padding: 28px; overflow: auto; user-select: text; }
+#book .in { max-width: 1040px; margin: 0 auto; background: #0c0c10; border: 1px solid var(--line); border-radius: 32px; padding: 26px 28px 30px; }
+#book header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+#book header h3 { font-size: 30px; letter-spacing: -.05em; margin: 0 auto 0 0; font-weight: 600; }
+#book .tab { height: 38px; padding: 0 16px; border-radius: 100px; border: 1px solid var(--line); background: none; font-weight: 600; font-size: 14px; color: var(--mute); }
+#book .tab[aria-selected="true"] { background: #fff; color: #000; border-color: #fff; }
+.clues { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.clue { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; }
+.clue b { display: block; font-size: 16px; letter-spacing: -.02em; margin-bottom: 4px; }
+.clue span { color: var(--mute); font-size: 14px; line-height: 1.45; display: block; }
+.clue small { color: var(--gold); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.empty { color: var(--mute); padding: 20px 4px; }
+#map { width: 100%; max-width: 760px; display: block; margin: 0 auto; border-radius: 18px; background: #050507; border: 1px solid var(--line); }
+.case { display: grid; gap: 14px; max-width: 620px; }
+.case label { font-size: 12px; letter-spacing: .24em; text-transform: uppercase; color: var(--mute); display: grid; gap: 6px; }
+.case select { font: inherit; font-size: 17px; height: 50px; border-radius: 14px; background: #15151b; color: #fff; border: 1px solid var(--line); padding: 0 14px; letter-spacing: 0; text-transform: none; }
+.case .verdict { border-radius: 18px; padding: 14px 16px; background: rgba(255,255,255,.06); border: 1px solid var(--line); font-size: 16px; }
+.case .verdict.ok { border-color: var(--mint); background: rgba(93,255,176,.08); }
+#fade { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 9; }
+#hudwrap { display: none; }
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hudwrap">
+	<div class="hud" id="clock"><b>0:00</b><span>Intro</span><i></i></div>
+	<div class="hud" id="goal"></div>
+	<div class="hud" id="meta"></div>
+	<div class="hud" id="cross"></div>
+	<div class="hud" id="prompt"></div>
+	<div class="hud" id="sub"></div>
+	<div class="hud" id="toasts"></div>
+</div>
+<div id="dialog"><h4></h4><p></p><div class="opts"></div></div>
+<div id="fade"></div>
+
+<div class="screen" id="title">
+	<div>
+		<p class="eyebrow">A time-loop mystery in one song</p>
+		<h1>ENCORE</h1>
+		<p class="tag">At 3:04 the singer takes the microphone and dies. Then the night starts again. Find out who did it, and stop it.</p>
+		<button class="btn" id="start">Take your position</button><button class="btn ghost" id="wipe" hidden>Start over</button>
+		<div class="keys"><span><kbd>W A S D</kbd>move</span><span><kbd>Mouse</kbd>look</span><span><kbd>Shift</kbd>run</span><span><kbd>E</kbd>talk, examine</span><span><kbd>Tab</kbd>notebook</span><span><kbd>F</kbd>torch</span></div>
+		<p class="fine">Headphones recommended. Keyboard and mouse. Contains flashing lights and a depiction of death.</p>
+	</div>
+</div>
+<div class="screen" id="card"><div class="in"></div></div>
+<div class="screen" id="end"><div class="in"></div></div>
+
+<div id="book"><div class="in">
+	<header><h3>Notebook</h3>
+		<button class="tab" data-tab="clues" aria-selected="true">Clues</button><button class="tab" data-tab="people">People</button><button class="tab" data-tab="map">Map</button><button class="tab" data-tab="case">Make your case</button><button class="tab" data-tab="close">Close · Tab</button>
+	</header>
+	<div id="page"></div>
+</div></div>
+
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
