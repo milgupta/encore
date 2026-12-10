@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ENCORE</title>
-<meta name="claude:search" content="ENCORE is a first-person time-loop murder mystery set at a live concert. You walk a 3D arena and its backstage during one three-minute song, watch where the band and crew go, read clues, question people, and work out who makes the singer's microphone lethal, then stop it on a later loop. Dark concert lighting with beams, a crowd and synthesised live music. A detective game, immersive sim, or loop mystery played with WASD and the mouse.">
+<meta name="claude:search" content="ENCORE is a first-person time-loop murder mystery set at a live concert. You walk a 3D arena and its backstage during one ninety-second song, watch where the band and crew go, read clues, question people, and work out who makes the singer's microphone lethal, then stop it on a later loop. Dark concert lighting with beams, a crowd and synthesised live music. A detective game, immersive sim, or loop mystery played with WASD and the mouse.">
 <link rel="icon" href="data:,">
 <style>
 @font-face { font-family: "DM Sans"; src: url("fonts/dm-sans.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
@@ -76,6 +76,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #fade { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 9; }
 #hudwrap { display: none; }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#way { transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#way i { width: 18px; height: 18px; background: var(--gold); transform: rotate(45deg); border-radius: 3px; box-shadow: 0 0 0 3px rgba(0,0,0,.45), 0 0 18px var(--gold); animation: wayp 1s ease-in-out infinite; }
+#way span { font: 600 12px var(--font); color: #1a1204; background: var(--gold); padding: 2px 8px; border-radius: 100px; white-space: nowrap; text-shadow: none; }
+#way.off i { border-radius: 50%; }
+@keyframes wayp { 50% { transform: rotate(45deg) scale(1.3); } }
+#goal { font-size: 15.5px; font-weight: 500; color: #fff; border-color: rgba(255,215,106,.55); max-width: min(680px, 60vw); }
+.toast em, .clue em { display: block; font-style: normal; color: var(--gold); font-size: 13.5px; font-weight: 600; margin-top: 5px; line-height: 1.35; }
+.toast { max-width: 360px; }
+#dialog .opts button.new { border-color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
+.brief { text-align: left; max-width: 660px; margin: 0 auto; }
+.brief h4 { font: 600 11.5px var(--font); letter-spacing: .26em; text-transform: uppercase; color: var(--gold); margin: 18px 0 6px; }
+.brief p, #card .brief p { font-size: 17px; line-height: 1.5; color: rgba(255,255,255,.86); margin: 0 0 6px; }
+.case .lead { color: var(--mute); margin: 0 0 10px; }
+.case .needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.case .need { border: 1px dashed var(--line); border-radius: 14px; padding: 10px 12px; }
+.case .need b { display: block; font-size: 14.5px; margin-bottom: 3px; }
+.case .need span { color: var(--mute); font-size: 13px; line-height: 1.4; display: block; }
+.case .need.ok { border: 1px solid var(--mint); background: rgba(93,255,176,.08); }
+.case .need.ok b { color: var(--mint); }
 </style>
 </head>
 <body>
@@ -85,6 +104,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 	<div class="hud" id="goal"></div>
 	<div class="hud" id="meta"></div>
 	<div class="hud" id="cross"></div>
+	<div class="hud" id="way"><i></i><span></span></div>
 	<div class="hud" id="prompt"></div>
 	<div class="hud" id="sub"></div>
 	<div class="hud" id="toasts"></div>
@@ -96,7 +116,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 	<div>
 		<p class="eyebrow">A time-loop mystery in one song</p>
 		<h1>ENCORE</h1>
-		<p class="tag">At 3:04 the singer takes the microphone and dies. Then the night starts again. Find out who did it, and stop it.</p>
+		<p class="tag">You are the new stagehand at a sold-out arena show. At 1:32 the singer takes the microphone and dies. Then the night starts again. Find out who did it, and stop it.</p>
 		<button class="btn" id="start">Take your position</button><button class="btn ghost" id="wipe" hidden>Start over</button>
 		<div class="keys"><span><kbd>W A S D</kbd>move</span><span><kbd>Mouse</kbd>look</span><span><kbd>Shift</kbd>run</span><span><kbd>Space</kbd>jump</span><span><kbd>C</kbd>sneak</span><span><kbd>V</kbd>change view</span><span><kbd>E</kbd>talk, examine</span><span><kbd>Tab</kbd>notebook</span><span><kbd>F</kbd>torch</span></div>
 		<p class="fine">Headphones recommended. Keyboard and mouse. Contains flashing lights and a depiction of death.</p>
@@ -107,7 +127,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 <div id="book"><div class="in">
 	<header><h3>Notebook</h3>
-		<button class="tab" data-tab="clues" aria-selected="true">Clues</button><button class="tab" data-tab="people">People</button><button class="tab" data-tab="map">Map</button><button class="tab" data-tab="case">Make your case</button><button class="tab" data-tab="close">Close · Tab</button>
+		<button class="tab" data-tab="clues" aria-selected="true">Clues</button><button class="tab" data-tab="people">People</button><button class="tab" data-tab="map">Map</button><button class="tab" data-tab="brief">Briefing</button><button class="tab" data-tab="case">Make your case</button><button class="tab" data-tab="close">Close · Tab</button>
 	</header>
 	<div id="page"></div>
 </div></div>

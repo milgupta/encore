@@ -2,7 +2,7 @@
 
 A first-person time-loop murder mystery that lasts exactly one song.
 
-You are the new stagehand at a sold-out arena show. At 3:04 the singer takes the stand mic for the encore and dies. Then the house lights are down again and the band hasn't walked on yet. Everyone else repeats the same three minutes. You keep what you learned. Work out who made the microphone lethal, and how, then use a later loop to stop it.
+You are the new stagehand at a sold-out arena show. At 1:32 the singer takes the stand mic for the encore and dies. Then the house lights are down again and the band hasn't walked on yet. Everyone else repeats the same three minutes. You keep what you learned. Work out who made the microphone lethal, and how, then use a later loop to stop it.
 
 Open `index.html` through any static server. Keyboard and mouse. Headphones help.
 
@@ -22,7 +22,7 @@ Open `index.html` through any static server. Keyboard and mouse. Headphones help
 - **The song is the clock.** The whole show is synthesised live with the Web Audio API: drums, bass, guitar, vocal, keys, crowd, arena reverb. There are no audio files. Notes are scheduled from the loop time, so the music and the timeline cannot drift apart. That matters because the music is evidence: the guitar drops out when the guitarist leaves the stage, the vocal stops when the singer does, and one instrument keeps playing when it should not.
 - **Everyone has a schedule.** Eleven people move through the building on fixed routes, deterministic in song time. Changing the past changes the schedule: warn the right person and they stay at their post, and someone else's plan fails in front of you.
 - **Sound depends on where you stand.** The mix is low-passed and attenuated by room, so the show is a wall of sound on the floor and a thump through the wall in the tech shop.
-- **Clues come three ways.** Things you examine change with time (a hook that has a cable on it at 1:30 and not at 2:00). People say different things depending on when and where you catch them and what you already know. Some things you simply have to be standing in the right place to see.
+- **Clues come three ways.** Things you examine change with time (a hook that has a cable on it at 0:45 and not at 1:00). People say different things depending on when and where you catch them and what you already know. Some things you simply have to be standing in the right place to see.
 - **The accusation is checked against your evidence,** not just the name. A correct guess with nothing behind it is rejected, with a hint about what is missing. A wrong name gets a rebuttal drawn from what you have found.
 - **Three ways to stop it, two endings.** You can fix the sabotage yourself without ever learning who did it. That saves her and solves nothing.
 - **Rendering:** Three.js. Moving-head spotlights with additive beam cones, an audio-synced LED wall shader, 1,500 instanced crowd members animated in the vertex shader, bloom, and a renderer that drops to a lighter path on slow machines.

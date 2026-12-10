@@ -64,7 +64,7 @@ export class ShowAudio {
 		if (sec === "verse") { if (s === 0 || s === 6 || s === 8) this.kick(at); if (s === 4 || s === 12) this.snare(at, 0.85); if (s % 2 === 0) this.hat(at, 0.7); }
 		if (big) { if (s % 4 === 0) this.kick(at, 1.1); if (s === 4 || s === 12) { this.snare(at); this.noise(at, 0.09, 0.3, { type: "bandpass", freq: 1300, q: 1.2 }); } this.hat(at, s % 4 === 2 ? 1 : 0.5, s % 4 === 2); if (s === 0 && bar % 8 === 0) this.noise(at, 1.6, 0.35, { freq: 5000 }); }
 		if (sec === "bridge") { if (s === 0 || s === 3) this.tone("sine", 70, at, 0.3, 0.5, { to: 40 }); }
-		if (sec === "build") { const k = (t - T.build) / 16, every = k < 0.5 ? 4 : k < 0.8 ? 2 : 1; if (s % every === 0) this.snare(at, 0.4 + k * 0.6); if (s % 4 === 0) this.kick(at, 0.9); if (s === 0 && bar % 4 === 0) this.noise(at, 8, 0.22, { type: "bandpass", freq: 400, to: 9000, q: 2, attack: 6 }); }
+		if (sec === "build") { const k = (t - T.build) / (T.final - T.build), every = k < 0.5 ? 4 : k < 0.8 ? 2 : 1; if (s % every === 0) this.snare(at, 0.4 + k * 0.6); if (s % 4 === 0) this.kick(at, 0.9); if (s === 0 && bar % 4 === 0) this.noise(at, 8, 0.22, { type: "bandpass", freq: 400, to: 9000, q: 2, attack: 6 }); }
 		// bass
 		if (sec === "verse" && s % 2 === 0) this.tone("sawtooth", mtof(root - 12), at, 0.22, 0.42, { cut: 500, cutTo: 120 });
 		if (big) this.tone("sawtooth", mtof(root - 12), at, 0.13, 0.4, { cut: 900, cutTo: 200 });

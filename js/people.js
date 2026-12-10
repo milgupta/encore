@@ -236,7 +236,7 @@ export function animate(P, pose, time, beat, energy, o = {}) {
 	let mouth = 1, free = false;
 	switch (pose) {
 		case "walk": {
-			const w = time * 7.5 + P.phase, s = Math.sin(w);
+			const w = time * 7.5 * (o.rate || 1) + P.phase, s = Math.sin(w);
 			set(P.lL, s * 0.55, 0, Math.max(0, -Math.cos(w)) * 0.9); set(P.lR, -s * 0.55, 0, Math.max(0, Math.cos(w)) * 0.9);
 			set(P.aL, -s * 0.45, -0.08, -0.25); set(P.aR, s * 0.45, 0.08, -0.25);
 			P.body.position.y = 0.93 + Math.abs(Math.cos(w)) * 0.03; P.chest.rotation.set(0.07, s * 0.08, 0); P.body.rotation.y = -s * 0.05;
@@ -311,6 +311,14 @@ export function nameTag(name, role) {
 	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
 	s.scale.set(1.2, 0.3, 1); s.position.y = 2.1; s.renderOrder = 10;
 	return s;
+}
+
+// A gold "!" that floats over someone with something new to tell you. Drawn on top of everything so you can find them.
+let bangTex = null;
+export function bangTag() {
+	if (!bangTex) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 10; x.fillStyle = "#ffd76a"; x.beginPath(); x.arc(64, 64, 46, 0, 7); x.fill(); x.shadowBlur = 0; x.fillStyle = "#1a1204"; x.font = "800 78px system-ui, sans-serif"; x.textAlign = "center"; x.fillText("!", 64, 92); bangTex = new THREE.CanvasTexture(c); bangTex.colorSpace = THREE.SRGBColorSpace; }
+	const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bangTex, transparent: true, depthWrite: false, depthTest: false, opacity: 0, sizeAttenuation: true }));
+	sp.scale.set(0.34, 0.34, 1); sp.position.y = 2.46; sp.renderOrder = 11; return sp;
 }
 
 // Geometry for the instanced crowd: one shaped torso-and-legs silhouette, a head, a hair cap.

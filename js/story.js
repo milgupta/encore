@@ -1,12 +1,16 @@
 // ENCORE: the case. Timeline, who is where and when, every clue, every conversation.
 // All times are seconds into the song. The song is the clock: 120 bpm, 2 seconds a bar.
 
-export const T = {
+// The plot is written on the original three-minute timeline (T0) and then played at K speed, so a night is about ninety seconds.
+const T0 = {
 	verse1: 16, chorus1: 40, verse2: 72, chorus2: 96, bridge: 128, build: 160, final: 176,
 	ivyLeaves: 104, cableTaken: 116, radioCall: 130, juneLeaves: 134, ivyLeavesShop: 141,
 	swapStart: 149.5, swapDone: 155, death: 184, loopEnd: 193, finaleEnd: 210,
 };
-export const SECTIONS = [[0, "Intro"], [16, "Verse 1"], [40, "Chorus"], [72, "Verse 2"], [96, "Chorus"], [128, "Bridge · blackout"], [160, "Build"], [176, "Encore"]];
+export const K = 0.5;
+export const T = Object.fromEntries(Object.entries(T0).map(([k, v]) => [k, v * K]));
+T.chorus1 = 24; T.verse2 = 40;                              // keep the song's sections on four-bar boundaries
+export const SECTIONS = [[0, "Intro"], [T.verse1, "Verse 1"], [T.chorus1, "Chorus"], [T.verse2, "Verse 2"], [T.chorus2, "Chorus"], [T.bridge, "Bridge · blackout"], [T.build, "Build"], [T.final, "Encore"]];
 export const sectionAt = (t) => { let s = SECTIONS[0]; for (const x of SECTIONS) if (t >= x[0]) s = x; return s; };
 export const clock = (t) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 
@@ -61,14 +65,14 @@ export function buildSchedules(flags) {
 
 	// Ivy: leaves the riser while her keys keep playing from a track.
 	k = [[0, 7.2, -13.6, S, "keys", 0]];
-	t = walk(k, T.ivyLeaves, [[10.9, -13.6, 0], [12.6, -19], [2, -20.6], [2, -23.6], [7.5, -27]], 2.7); hold(k, t, "reach", 1.57);
+	t = walk(k, T0.ivyLeaves, [[10.9, -13.6, 0], [12.6, -19], [2, -20.6], [2, -23.6], [7.5, -27]], 2.7); hold(k, t, "reach", 1.57);
 	t = walk(k, 119, [[4.4, -25.4]], 2); hold(k, t, "stand", 3.6);
 	if (flags.juneWarned) {
-		t = walk(k, T.ivyLeavesShop, [[2, -23.6], [2, -20.6], [12.8, -18.6]], 2.8); hold(k, t, "stand", 0.5);   // sees June at her desk, stops dead
+		t = walk(k, T0.ivyLeavesShop, [[2, -23.6], [2, -20.6], [12.8, -18.6]], 2.8); hold(k, t, "stand", 0.5);   // sees June at her desk, stops dead
 		t = walk(k, t + 4.5, [[10.9, -13.6, 0], [7.2, -13.6, S]], 2.6); hold(k, t, "keys", 0);
 	} else {
-		t = walk(k, T.ivyLeavesShop, [[2, -23.6], [2, -20.6], [13, -18.8], [18.5, -14.1]], 2.8); hold(k, t, "crouch", 1.57);
-		t = walk(k, T.swapDone, [[12, -13.6], [10.9, -13.6, 0], [7.2, -13.6, S]], 2.8); hold(k, t, "keys", 0);
+		t = walk(k, T0.ivyLeavesShop, [[2, -23.6], [2, -20.6], [13, -18.8], [18.5, -14.1]], 2.8); hold(k, t, "crouch", 1.57);
+		t = walk(k, T0.swapDone, [[12, -13.6], [10.9, -13.6, 0], [7.2, -13.6, S]], 2.8); hold(k, t, "keys", 0);
 	}
 	sch.ivy = k;
 
@@ -78,7 +82,7 @@ export function buildSchedules(flags) {
 	// June: monitor desk beside the distro, until a radio call pulls her across the building.
 	k = [[0, 16.3, -11.5, 0, "desk", 0]];
 	if (!flags.juneWarned) {
-		t = walk(k, T.juneLeaves, [[15, -17.6], [-15, -18.6], [-14.6, -13]], 3.3); hold(k, t, "stand", 1.2);
+		t = walk(k, T0.juneLeaves, [[15, -17.6], [-15, -18.6], [-14.6, -13]], 3.3); hold(k, t, "stand", 1.2);
 		t = walk(k, 163, [[-15, -18.6], [15, -17.6], [16.3, -11.5]], 3.3); hold(k, t, "desk", 0);
 	}
 	sch.june = k;
@@ -92,6 +96,7 @@ export function buildSchedules(flags) {
 	sch.guardE = [[0, 16.9, -6.9, 0, "stand", 0]];
 	sch.guardW = [[0, -16.9, -6.9, 0, "stand", 0]];
 	sch.bar = [[0, 14, 28.6, 0, "desk", 3.14]];
+	for (const id in sch) for (const f of sch[id]) f[0] *= K;
 	for (const id in sch) { const l = sch[id][sch[id].length - 1]; sch[id].push([END, l[1], l[2], l[3], l[4], l[5]]); }
 	return sch;
 }
@@ -107,50 +112,49 @@ export function where(kf, t) {
 }
 
 // ---------- clues ----------
+const at = (t) => clock(t);
 export const CLUES = {
-	death: { who: "cass", title: "3:04", text: "Cass Calder dies the instant she takes the wired stand mic at centre stage. Before that she sings on a wireless handheld all night and is fine." },
-	setlist: { who: "cass", title: "The setlist", text: "Taped to the wall: ENCORE, 'Afterlight'. Cass moves to the STAND MIC (wired) for the last chorus. Everyone on the crew knows exactly when she touches it." },
-	power: { title: "How the power works", text: "June: blue sockets on the distro are isolated, clean power for anything a person touches. Orange sockets are dimmer power. Dirty. You never cross them." },
-	distroBefore: { title: "Distro, before the blackout", text: "The stand mic's preamp is plugged into a BLUE isolated socket with a normal cable. This is safe." },
-	distroAfter: { title: "Distro, after the blackout", text: "The stand mic's preamp is now on an ORANGE dimmer socket, through a cable flagged with red tape. Its ground pin is snapped off. The stand is live." },
-	method: { title: "Not an accident", text: "June: put the preamp on dimmer power through a cable with no ground and whoever holds the mic becomes the path to earth. Nobody does that by mistake." },
-	cableBefore: { title: "The faulty cable", text: "Tech shop, hook marked FAULTY: one power cable wrapped in red tape. 'NO GROUND. DO NOT USE.' It is hanging here early in the show." },
-	cableGone: { title: "The hook is empty", text: "The FAULTY hook in the tech shop is empty. The red-tape cable left this room during the second chorus." },
-	sawIvyShop: { who: "ivy", title: "Ivy in the tech shop", text: "You saw Ivy Sol in the tech shop during the second chorus, off stage, taking the red-tape cable off its hook." },
-	ivyShopTalk: { who: "ivy", title: "\"Keys are on a loop\"", text: "Ivy, in the tech shop while her keyboard part plays on stage: 'I needed a cable. Keys are on a loop for this part.'" },
-	fohKeys: { who: "ivy", title: "KEYS: PLAYBACK", text: "The front-of-house console shows the KEYS channel fed from PLAYBACK from 1:44 until the end of the blackout. Nobody is playing them. The riser is empty for almost a minute." },
-	radio: { who: "ivy", title: "The radio call", text: "June's log: 2:10, CH3 to MON, 'Cass's pack is dead, stage right, now.' Channel 3 is the keys riser handset. Ivy's." },
-	juneAway: { who: "june", title: "June's desk was empty", text: "June left the monitor desk, and the distro next to it, from 2:14 until well after the blackout, for a pack that turned out to be fine. Someone wanted her gone." },
-	wingcam: { who: "ivy", title: "Wing camera, 2:30", text: "Infrared, east wing: a figure crouched at the distro in white sneakers. Rhea Vance is at the guitar rack with her back to it, in boots." },
-	whiteShoes: { who: "rhea", title: "White shoes", text: "Rhea: someone went past her in the dark toward the power rack, light on their feet, white shoes. Crew wear black boots. Ivy Sol is the only one on this stage in white sneakers." },
-	sawIvyDistro: { who: "ivy", title: "Ivy at the distro", text: "You watched Ivy Sol crouch at the distro in the blackout and move the stand mic's preamp to an orange socket with the red-tape cable." },
-	letter: { who: "ivy", title: "The letter", text: "Green room, from the label: Cass's solo deal is signed. Publishing on 'Afterlight' is reassigned from I. Sol to C. Calder. Ivy wrote the song Cass is leaving with." },
-	cassIvy: { who: "ivy", title: "\"Ivy just smiled\"", text: "Cass, on telling the band she is going solo: 'Rhea screamed. Milo cried. Ivy just smiled and said okay. That's the one that scared me.'" },
-	insurance: { who: "dex", title: "Key-person policy", text: "Production office: a two million policy on Cass Calder, payable to Marlow Management." },
-	dexCall: { who: "dex", title: "Dex on the phone", text: "'The policy's two million on Cass. I'm not saying I want to use it. I'm saying if she walks, the tour's dead and so am I.'" },
-	dexAlibi: { who: "dex", title: "Dex at front of house", text: "Dex reaches front of house at 1:51 and stands next to Tobe through the whole blackout. He never goes near the east wing." },
-	rheaMotive: { who: "rhea", title: "Rhea's grudge", text: "Rhea: 'She's going solo after tonight. Am I angry? Yes. Angry enough to play the best show of my life out of spite.'" },
-	tobeAlibi: { who: "tobe", title: "Tobe never leaves", text: "Tobe was told this morning it's his last show. He has a grudge and a desk he has not left since doors. The lights never miss a cue." },
+	death: { who: "cass", title: at(T.death), text: "Cass Calder dies the instant she takes the wired stand mic at centre stage. Before that she sings on a wireless handheld all night and is fine.", means: "The stand mic is the weapon. Find out what powers it." },
+	setlist: { who: "cass", title: "The setlist", text: "Taped to the wall: ENCORE, 'Afterlight'. Cass moves to the STAND MIC (wired) for the last chorus. Everyone on the crew knows exactly when she touches it.", means: "Anyone in the band or crew could have planned this." },
+	power: { title: "How the power works", text: "June: blue sockets on the distro are isolated, clean power for anything a person touches. Orange sockets are dimmer power. Dirty. You never cross them.", means: "Blue socket = safe. Orange socket = deadly." },
+	distroBefore: { title: "Distro, before the blackout", text: "The stand mic's preamp is plugged into a BLUE isolated socket with a normal cable. This is safe.", means: "It is safe now. Come back after the blackout and look again." },
+	distroAfter: { title: "Distro, after the blackout", text: "The stand mic's preamp is now on an ORANGE dimmer socket, through a cable flagged with red tape. Its ground pin is snapped off. The stand is live.", means: "PROOF OF THE WEAPON. Someone swapped the cable in the dark. Who?" },
+	method: { title: "Not an accident", text: "June: put the preamp on dimmer power through a cable with no ground and whoever holds the mic becomes the path to earth. Nobody does that by mistake.", means: "This is murder, done on purpose with the red-tape cable." },
+	cableBefore: { title: "The faulty cable", text: "Tech shop, hook marked FAULTY: one power cable wrapped in red tape. 'NO GROUND. DO NOT USE.' It is hanging here early in the show.", means: "This cable is the murder weapon. Watch who takes it." },
+	cableGone: { title: "The hook is empty", text: "The FAULTY hook in the tech shop is empty. The red-tape cable left this room during the second chorus.", means: "PROOF OF THE CABLE. The killer was in the tech shop around " + at(T.cableTaken) + "." },
+	sawIvyShop: { who: "ivy", title: "Ivy in the tech shop", text: "You saw Ivy Sol in the tech shop during the second chorus, off stage, taking the red-tape cable off its hook.", means: "PROOF OF THE CABLE. Ivy Sol took the murder weapon." },
+	ivyShopTalk: { who: "ivy", title: "\"Keys are on a loop\"", text: "Ivy, in the tech shop while her keyboard part plays on stage: 'I needed a cable. Keys are on a loop for this part.'", means: "PROOF OF THE CABLE. Ivy admits she left the stage to get a cable." },
+	fohKeys: { who: "ivy", title: "KEYS: PLAYBACK", text: "The front-of-house console shows the KEYS channel fed from PLAYBACK from " + at(T.ivyLeaves) + " until the end of the blackout. Nobody is playing them. The riser is empty.", means: "Ivy was NOT at her keyboard. She has no alibi." },
+	radio: { who: "ivy", title: "The radio call", text: "June's log: " + at(T.radioCall) + ", CH3 to MON, 'Cass's pack is dead, stage right, now.' Channel 3 is the keys riser handset. Ivy's.", means: "Ivy made a fake call to get June away from the distro." },
+	juneAway: { who: "june", title: "June's desk was empty", text: "June left the monitor desk, and the distro next to it, from " + at(T.juneLeaves) + " until after the blackout, for a pack that turned out to be fine. Someone wanted her gone.", means: "June was tricked. She is not the killer." },
+	wingcam: { who: "ivy", title: "Wing camera, " + at(T.swapStart), text: "Infrared, east wing: a figure crouched at the distro in white sneakers. Rhea Vance is at the guitar rack with her back to it, in boots.", means: "PROOF OF WHO. White sneakers = Ivy Sol. Rhea is cleared." },
+	whiteShoes: { who: "rhea", title: "White shoes", text: "Rhea: someone went past her in the dark toward the power rack, light on their feet, white shoes. Crew wear black boots. Ivy Sol is the only one on this stage in white sneakers.", means: "PROOF OF WHO. Only Ivy wears white shoes." },
+	sawIvyDistro: { who: "ivy", title: "Ivy at the distro", text: "You watched Ivy Sol crouch at the distro in the blackout and move the stand mic's preamp to an orange socket with the red-tape cable.", means: "PROOF OF WHO. You saw Ivy Sol do it." },
+	letter: { who: "ivy", title: "The letter", text: "Green room, from the label: Cass's solo deal is signed. Publishing on 'Afterlight' is reassigned from I. Sol to C. Calder. Ivy wrote the song Cass is leaving with.", means: "MOTIVE. Cass is taking the song Ivy wrote." },
+	cassIvy: { who: "ivy", title: "\"Ivy just smiled\"", text: "Cass, on telling the band she is going solo: 'Rhea screamed. Milo cried. Ivy just smiled and said okay. That's the one that scared me.'", means: "Ivy hid how angry she was." },
+	insurance: { who: "dex", title: "Key-person policy", text: "Production office: a two million policy on Cass Calder, payable to Marlow Management.", means: "Dex has a money motive. Check where he was in the blackout." },
+	dexCall: { who: "dex", title: "Dex on the phone", text: "'The policy's two million on Cass. I'm not saying I want to use it. I'm saying if she walks, the tour's dead and so am I.'", means: "Dex sounds guilty, but talk is not proof." },
+	dexAlibi: { who: "dex", title: "Dex at front of house", text: "Dex reaches front of house at " + at(111 * K) + " and stands next to Tobe through the whole blackout. He never goes near the east wing.", means: "Dex is CLEARED. He was nowhere near the distro." },
+	rheaMotive: { who: "rhea", title: "Rhea's grudge", text: "Rhea: 'She's going solo after tonight. Am I angry? Yes. Angry enough to play the best show of my life out of spite.'", means: "Rhea is angry, but she wears boots, not white shoes." },
+	tobeAlibi: { who: "tobe", title: "Tobe never leaves", text: "Tobe was told this morning it's his last show. He has a grudge and a desk he has not left since doors. The lights never miss a cue.", means: "Tobe is CLEARED. He never left the lighting desk." },
 };
+
+// The three things a case needs. Any two are enough to name Ivy.
+export const proof = (c) => ({ weapon: !!(c.distroAfter || c.method), cable: !!(c.cableGone || c.sawIvyShop || c.ivyShopTalk), who: !!(c.sawIvyDistro || c.wingcam || c.whiteShoes || (c.fohKeys && c.radio)) });
 
 export const SUSPECTS = ["ivy", "rhea", "dex", "june", "tobe", "milo"];
 export const METHODS = [["cable", "Put the stand mic on dirty power with a faulty cable"], ["pyro", "Rigged the pyro under the stand"], ["water", "Poisoned the water in the west wing"]];
 
 export function judge(s, who, how) {
-	const c = s.clues;
-	if (how !== "cable") return { ok: false, say: "That doesn't fit how she dies. She is fine until the moment she touches the stand mic." };
-	if (!c.distroAfter && !c.method) return { ok: false, say: "You have a method but nothing to show for it. Look at where the stand mic gets its power, late in the song." };
-	if (who === "dex") return { ok: false, say: c.dexAlibi ? "Dex is at front of house from 1:51. You stood next to him." : "Motive isn't opportunity. Where is Dex during the blackout? Go and look." };
-	if (who === "tobe") return { ok: false, say: "The lights hit every cue for three minutes. Tobe's hands never left the desk." };
-	if (who === "milo") return { ok: false, say: "Milo is behind the kit, in front of four thousand people, the whole time." };
-	if (who === "june") return { ok: false, say: c.juneAway ? "June was on the other side of the building when it happened, because somebody sent her there." : "June sits a metre from the distro. So why wasn't she there during the blackout?" };
-	if (who === "rhea") return { ok: false, say: c.wingcam || c.whiteShoes ? "Rhea was there, but with her back turned, in boots. The figure at the distro wore white." : "Rhea is close enough. But can you put the cable in her hands?" };
-	const cable = c.cableGone || c.sawIvyShop || c.ivyShopTalk;
-	const place = c.sawIvyDistro || c.wingcam || (c.fohKeys && (c.radio || c.whiteShoes));
-	if (!cable) return { ok: false, say: "Where did the cable come from? Prove she had it." };
-	if (!c.distroAfter) return { ok: false, say: "Show what was done. Look at the distro after the blackout." };
-	if (!place) return { ok: false, say: "She's supposed to be on stage playing. Prove she wasn't, and prove she was in the east wing." };
-	return { ok: true, say: "It holds. Ivy Sol left the riser while a track played her part, took the faulty cable, cleared June out with a fake radio call, and crossed the stand mic onto dimmer power in the dark. Now stop her." };
+	const c = s.clues, p = proof(c), have = p.weapon + p.cable + p.who;
+	if (how !== "cable") return { ok: false, say: "That doesn't fit how she dies. She is fine until the moment she touches the stand mic. The answer is the faulty cable." };
+	if (who === "dex") return { ok: false, say: c.dexAlibi ? "Dex is at front of house for the whole blackout. You stood next to him. Not him." : "Not Dex. Motive isn't opportunity: he is at front of house during the blackout." };
+	if (who === "tobe") return { ok: false, say: "Not Tobe. The lights hit every cue all night. His hands never left the desk." };
+	if (who === "milo") return { ok: false, say: "Not Milo. He is behind the kit, in front of four thousand people, the whole time." };
+	if (who === "june") return { ok: false, say: "Not June. She was on the other side of the building when it happened, because somebody sent her there with a fake radio call." };
+	if (who === "rhea") return { ok: false, say: "Not Rhea. She was close, but with her back turned, in black boots. The figure at the distro wore white shoes." };
+	if (have < 2) return { ok: false, say: "Right name, but you need a little more. Get any two of these: " + (p.weapon ? "" : "look at the power distro in the east wing after the blackout; ") + (p.cable ? "" : "check the cable hooks in the tech shop late in the song; ") + (p.who ? "" : "follow Ivy when she leaves the stage, or ask Rhea in the east wing during the blackout; ") + "then come back." };
+	return { ok: true, say: "It holds. Ivy Sol left the riser while a track played her part, took the faulty cable, cleared June out with a fake radio call, and crossed the stand mic onto dimmer power in the dark. Now stop her: the gold marker shows you how." };
 }
 
 // ---------- conversations ----------
@@ -165,13 +169,13 @@ export function talk(id, s, t, pos) {
 				{ text: "Who's on channel 3?", reply: "Keys riser. That's Ivy's handset. But she's playing right now, so someone borrowed it.", clue: "radio" }] };
 			const o = [{ text: "What's the box on the wall?", reply: "Power distro. Blue sockets are isolated, clean power, for anything a human touches. Orange is dimmer power. Dirty. You never cross them.", clue: "power" }];
 			if (c.distroAfter) o.push({ text: "Could someone make the stand mic live?", reply: "Put its preamp on a dimmer circuit through a cable with no ground. Then whoever holds the mic and touches anything else metal is the ground. That is not a mistake you make by accident.", clue: "method" });
-			if (s.solved && !f.juneWarned && t < T.juneLeaves) o.push({ text: "At 2:10 you'll get a call about Cass's pack. It's Ivy. Don't leave this desk.", reply: "Ivy. With the red cable. ...Fine. I'm not moving. If you're wrong you are buying my drinks for a year.", flag: "juneWarned" });
+			if (s.solved && !f.juneWarned && t < T.juneLeaves) o.push({ text: "In a minute you'll get a radio call about Cass's pack. It's Ivy. Don't leave this desk.", reply: "Ivy. With the red cable. ...Fine. I'm not moving. If you're wrong you are buying my drinks for a year.", flag: "juneWarned" });
 			else if (!s.solved && s.loop > 1 && t < T.juneLeaves) o.push({ text: "Don't leave your desk tonight.", reply: "I don't know you. If Cass's pack dies mid-show and I'm not there, that's my job. Bring me a reason." });
 			return { line: f.juneWarned ? "I'm here. I'm watching the rack. Go." : "June Park. Monitors. If you're not bleeding, make it quick.", options: o };
 		}
 		case "rhea": {
 			const o = [{ text: "Are you and Cass okay?", reply: "She's going solo after tonight. Told us on the bus like she was reading the weather. Am I angry? Yes. Angry enough to play the best show of my life out of spite.", clue: "rheaMotive" }];
-			if (t > T.swapStart - 1) o.push({ text: "Did anyone just come past you?", reply: "Someone went by in the dark, toward the power rack. Light on their feet. White shoes. Crew wear black boots.", clue: "whiteShoes" });
+			if (t > T.swapStart - 3) o.push({ text: "Did anyone just come past you?", reply: "Someone went by in the dark, toward the power rack. Light on their feet. White shoes. Crew wear black boots.", clue: "whiteShoes" });
 			return { line: "Guitar change. Thirty seconds. Talk.", options: o };
 		}
 		case "cass": {
@@ -188,10 +192,10 @@ export function talk(id, s, t, pos) {
 		}
 		case "tobe": return { line: "Tobe. Lights. Don't touch anything that glows.", options: [
 			{ text: "I heard tonight's your last show.", reply: "Dex told me this morning. Budget. So yes, I've got a grudge. And no, I haven't left this desk since doors. This show does not run without my hands.", clue: "tobeAlibi" },
-			{ text: "Can you see the wings from here?", reply: "Wing cam. Infrared. In the blackout it's the only thing I can see. Look at monitor two around 2:30 if you want to see a ghost." }] };
+			{ text: "Can you see the wings from here?", reply: "Wing cam. Infrared. In the blackout it's the only thing I can see. Look at monitor two during the blackout, around " + at(T.swapStart) + ", if you want to see a ghost." }] };
 		case "dex": {
 			if (pos.z < -20) return { line: "(He covers the phone.) I'm on a call. Later.", options: [] };
-			const o = [{ text: "Where were you during the blackout?", reply: "Right here. I count the room every night at the bridge. Ask Tobe.", clue: t > T.bridge + 4 ? "dexAlibi" : undefined }];
+			const o = [{ text: "Where were you during the blackout?", reply: "Right here. I count the room every night at the bridge. Ask Tobe.", clue: t > T.bridge + 2 ? "dexAlibi" : undefined }];
 			if (c.insurance || c.dexCall) o.push({ text: "Two million on Cass?", reply: "Every tour carries key-person cover. If I wanted money I'd keep her alive and on the road. Dead singers sell one tribute album. Live ones sell tickets." });
 			return { line: "Dex Marlow. I manage this circus.", options: o };
 		}
@@ -203,20 +207,16 @@ export function talk(id, s, t, pos) {
 
 // Things said out loud that you overhear if you are close enough. [from, to, who, text, clue]
 export const OVERHEARD = [
-	[6, 24, "dex", "Dex, on the phone: \"No. Listen. The policy's two million on Cass. Key person.\"", null],
-	[26, 48, "dex", "\"I'm not saying I want to use it. I'm saying if she walks, the tour's dead and so am I.\"", "dexCall"],
-	[52, 80, "dex", "\"She told them last week. Solo. Yes, with the label's blessing. Yes, I'm handling it.\"", null],
-	[T.radioCall, T.radioCall + 4.5, "june", "June's radio: \"Monitors, channel 3. Cass's pack is dead. Stage right. Now.\"", null],
+	[2, 13, "dex", "Dex, on the phone: \"No. Listen. The policy's two million on Cass. Key person.\"", null],
+	[13.5, 25, "dex", "\"I'm not saying I want to use it. I'm saying if she walks, the tour's dead and so am I.\"", "dexCall"],
+	[26, 40, "dex", "\"She told them last week. Solo. Yes, with the label's blessing. Yes, I'm handling it.\"", null],
+	[T.radioCall, T.radioCall + 4, "june", "June's radio: \"Monitors, channel 3. Cass's pack is dead. Stage right. Now.\"", null],
 ];
 
 export function objective(s) {
-	const c = s.clues;
-	if (s.loop === 1 && !c.death) return "First night on the job. Watch the show.";
+	const c = s.clues, p = proof(c);
 	if (s.flags.fixed || s.flags.juneWarned || s.flags.cassWarned) return "It's done. Watch the encore.";
-	if (s.solved) return "Stop it. Warn June before 2:10, warn Cass in the west wing, or fix the distro yourself after the blackout.";
-	if (!c.distroAfter && !c.setlist) return "Cass dies at 3:04 when she touches the stand mic. Find out what makes it live. Start backstage.";
-	if (!c.distroAfter) return "Follow the stand mic's power. East wing, the distro. Look at it late in the song.";
-	if (!(c.cableGone || c.sawIvyShop || c.ivyShopTalk)) return "A red-tape cable did this. Find where it came from.";
-	if (!(c.sawIvyDistro || c.wingcam || c.fohKeys)) return "Someone was at the distro in the blackout. Find a way to see who. Who should be somewhere else?";
-	return "Open your notebook (Tab) and make your case.";
+	if (s.solved) return "You know it was Ivy. Now stop her. Follow the gold marker.";
+	if (p.weapon + p.cable + p.who >= 2) return "You have enough. Press Tab, open Make your case, and name Ivy Sol and the faulty cable.";
+	return "Find out who makes the stand mic deadly. Follow the gold marker.";
 }

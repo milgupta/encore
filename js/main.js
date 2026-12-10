@@ -5,10 +5,10 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { buildWorld, WALLS, zoneAt, inCrowd } from "./world.js";
-import { makePerson, giveProp, animate, nameTag } from "./people.js";
+import { makePerson, giveProp, animate, nameTag, bangTag } from "./people.js";
 import { ShowAudio } from "./audio.js";
 import { Voices } from "./voice.js";
-import { T, PEOPLE, CLUES, SUSPECTS, METHODS, OVERHEARD, buildSchedules, where, talk, judge, objective, sectionAt, clock } from "./story.js";
+import { T, K, PEOPLE, CLUES, SUSPECTS, METHODS, OVERHEARD, buildSchedules, where, talk, judge, objective, sectionAt, clock, proof } from "./story.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -59,6 +59,7 @@ const folk = {};
 for (const id in PEOPLE) {
 	const P = makePerson(PEOPLE[id].look); P.id = id; scene.add(P.g);
 	if (PEOPLE[id].role || id === "bar") { P.tag = nameTag(PEOPLE[id].name, PEOPLE[id].role); P.g.add(P.tag); }
+	P.bang = bangTag(); P.g.add(P.bang);
 	folk[id] = P;
 }
 const me = makePerson({ h: 1.0, skin: 0xd6a783, hair: 0x241a14, hairStyle: "short", lanyard: 0xff3d9a, shirt: 0x101014, pants: 0x16161c, shoes: 0x0a0a0a, boots: true, eyes: 0x4a3420 }); me.g.visible = false; scene.add(me.g);
@@ -86,9 +87,9 @@ const THINGS = [
 
 // ---------- hud ----------
 const hud = { clock: $("clock").firstElementChild, sec: $("clock").children[1], bar: $("clock").children[2], goal: $("goal"), meta: $("meta"), prompt: $("prompt"), sub: $("sub"), toasts: $("toasts") };
-function toast(kicker, text) { const d = document.createElement("div"); d.className = "toast"; d.innerHTML = "<small></small>"; d.firstChild.textContent = kicker; d.appendChild(document.createTextNode(text)); hud.toasts.appendChild(d); setTimeout(() => d.remove(), 5200); audio.ui(1180, 0.12, 0.1); }
-function give(id) { if (!id || s.clues[id] || !CLUES[id]) return; s.clues[id] = true; s.order.push(id); toast("New clue", CLUES[id].title); save(); }
-let subUntil = 0; const heard = new Set();
+function toast(kicker, text, means) { const d = document.createElement("div"); d.className = "toast"; d.innerHTML = "<small></small>"; d.firstChild.textContent = kicker; d.appendChild(document.createTextNode(text)); if (means) { const m = document.createElement("em"); m.textContent = means; d.appendChild(m); } hud.toasts.appendChild(d); setTimeout(() => d.remove(), means ? 8000 : 5200); audio.ui(1180, 0.12, 0.1); }
+function give(id) { if (!id || s.clues[id] || !CLUES[id]) return; s.clues[id] = true; s.order.push(id); toast("New clue", CLUES[id].title, CLUES[id].means); save(); const pr = proof(s.clues); if (!s.solved && pr.weapon + pr.cable + pr.who >= 2 && !told.enough) { told.enough = true; setTimeout(() => toast("You have enough", "Press Tab and make your case", "Everything points at Ivy Sol and the faulty cable."), 1500); } }
+let subUntil = 0; const heard = new Set(), told = {};
 function subtitle(text, secs = 4) { hud.sub.textContent = text; hud.sub.style.opacity = 1; subUntil = performance.now() + secs * 1000; }
 
 // ---------- dialogue ----------
@@ -101,7 +102,7 @@ function openDialog(d, x, z) {
 const hearFrom = (id, text, quiet, as) => { const p = folk[id] && folk[id].now; if (!p) return; voice.say(as || id, text, { x: p.x, z: p.z, dist: Math.hypot(p.x - player.x, p.z - player.z), quiet }); };
 function renderOpts() {
 	const box = dlg.el.querySelector(".opts"); box.innerHTML = "";
-	dlg.opts.forEach((o, i) => { const b = document.createElement("button"); b.innerHTML = "<kbd>" + (i + 1) + "</kbd>"; b.appendChild(document.createTextNode(o.text)); b.onclick = () => choose(i); box.appendChild(b); });
+	dlg.opts.forEach((o, i) => { const b = document.createElement("button"); if ((o.clue && !s.clues[o.clue]) || o.flag) b.className = "new"; b.innerHTML = "<kbd>" + (i + 1) + "</kbd>"; b.appendChild(document.createTextNode(o.text)); b.onclick = () => choose(i); box.appendChild(b); });
 	const b = document.createElement("button"); b.innerHTML = "<kbd>E</kbd>"; b.appendChild(document.createTextNode("Leave")); b.onclick = closeDialog; box.appendChild(b);
 }
 function choose(i) {
@@ -119,15 +120,23 @@ function openBook(v) {
 	if (v) { closeDialog(); if (document.pointerLockElement) document.exitPointerLock(); audio.pause(); renderBook(); } else { audio.resume(); }
 }
 document.querySelectorAll("#book .tab").forEach((b) => (b.onclick = () => { if (b.dataset.tab === "close") return openBook(false); tab = b.dataset.tab; renderBook(); }));
-function clueCard(id) { const c = CLUES[id]; return '<div class="clue">' + (c.who ? "<small>" + PEOPLE[c.who].name + "</small>" : "") + "<b>" + c.title + "</b><span>" + c.text + "</span></div>"; }
+function clueCard(id) { const c = CLUES[id]; return '<div class="clue">' + (c.who ? "<small>" + PEOPLE[c.who].name + "</small>" : "") + "<b>" + c.title + "</b><span>" + c.text + "</span>" + (c.means ? "<em>" + c.means + "</em>" : "") + "</div>"; }
 function renderBook() {
 	document.querySelectorAll("#book .tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
 	const page = $("page");
 	if (tab === "clues") page.innerHTML = s.order.length ? '<div class="clues">' + s.order.map(clueCard).join("") + "</div>" : '<p class="empty">Nothing yet. Walk around. Press E on people and on anything marked with a small gold diamond.</p>';
 	if (tab === "people") page.innerHTML = '<div class="people">' + ["cass", ...SUSPECTS].map((id) => { const mine = s.order.filter((c) => CLUES[c].who === id); return '<div class="clue"><small>' + PEOPLE[id].role + "</small><b>" + PEOPLE[id].name + "</b><span>" + (mine.length ? mine.map((c) => "· " + CLUES[c].title).join("<br>") : "Nothing on them yet.") + "</span></div>"; }).join("") + "</div>";
+	if (tab === "brief") page.innerHTML = '<div class="brief">' + BRIEF + "</div>";
 	if (tab === "map") { page.innerHTML = '<canvas id="map" width="1000" height="760"></canvas>'; drawMap($("map")); }
 	if (tab === "case") {
-		page.innerHTML = '<div class="case"><label>Who made the stand mic lethal?<select id="who"><option value="">Choose a name</option>' + SUSPECTS.map((id) => '<option value="' + id + '">' + PEOPLE[id].name + " · " + PEOPLE[id].role + "</option>").join("") + '</select></label><label>How?<select id="how"><option value="">Choose a method</option>' + METHODS.map((m) => '<option value="' + m[0] + '">' + m[1] + "</option>").join("") + '</select></label><div><button class="btn" id="accuse" style="margin-top:4px">Does it hold?</button></div>' + (verdict ? '<div class="verdict' + (verdict.ok ? " ok" : "") + '">' + verdict.say + "</div>" : s.solved ? '<div class="verdict ok">You know who and how. Now stop it: warn June before 2:10, warn Cass in the west wing during the blackout, or fix the distro yourself after 2:35.</div>' : "") + "</div>";
+		const pr = proof(s.clues), tick = (ok, title, how) => '<div class="need' + (ok ? " ok" : "") + '"><b>' + (ok ? "\u2713 " : "") + title + "</b><span>" + (ok ? "You have this." : how) + "</span></div>";
+		const cleared = { dex: s.clues.dexAlibi, tobe: s.clues.tobeAlibi, june: s.clues.juneAway, rhea: s.clues.wingcam || s.clues.whiteShoes, milo: true };
+		const mark = (id) => (id === "ivy" ? (pr.cable || pr.who ? " \u2190 your clues point here" : "") : cleared[id] ? " (cleared)" : "");
+		page.innerHTML = '<div class="case"><p class="lead">You need any <b>two</b> of these three, then name the person and the method.</p><div class="needs">'
+			+ tick(pr.weapon, "The weapon", "East wing: examine the power distro after the blackout (" + clock(T.swapDone) + " or later).")
+			+ tick(pr.cable, "Where the cable came from", "Tech shop: examine the cable hooks after " + clock(T.cableTaken) + ", or be there when it is taken.")
+			+ tick(pr.who, "Who was at the distro", "Follow Ivy when she walks off stage at " + clock(T.ivyLeaves) + ", or ask Rhea in the east wing during the blackout.")
+			+ '</div><label>Who made the stand mic lethal?<select id="who"><option value="">Choose a name</option>' + SUSPECTS.map((id) => '<option value="' + id + '">' + PEOPLE[id].name + " · " + PEOPLE[id].role + mark(id) + "</option>").join("") + '</select></label><label>How?<select id="how"><option value="">Choose a method</option>' + METHODS.map((m) => '<option value="' + m[0] + '">' + m[1] + "</option>").join("") + '</select></label><div><button class="btn" id="accuse" style="margin-top:4px">Does it hold?</button></div>' + (verdict ? '<div class="verdict' + (verdict.ok ? " ok" : "") + '">' + verdict.say + "</div>" : s.solved ? '<div class="verdict ok">You know who and how. Now stop it, any one of three ways: warn June at her desk before ' + clock(T.juneLeaves) + ", warn Cass in the west wing during the blackout, or fix the distro yourself after " + clock(T.swapDone) + ". The gold marker will take you there.</div>" : "") + "</div>";
 		$("who").value = pick.who; $("how").value = pick.how;
 		$("accuse").onclick = () => { pick = { who: $("who").value, how: $("how").value }; if (!pick.who || !pick.how) { verdict = { ok: false, say: "Name a person and a method." }; } else { verdict = judge(s, pick.who, pick.how); if (verdict.ok && !s.solved) { s.solved = true; save(); } } renderBook(); };
 	}
@@ -145,16 +154,23 @@ function drawMap(c) {
 	x.fillStyle = "rgba(255,255,255,.6)"; x.font = "13px system-ui"; x.textAlign = "left"; x.fillText("White: you.  Gold: something to examine.  Crew doors lead from the hall into each wing.", 20, c.height - 12);
 }
 
+// ---------- briefing ----------
+const BRIEF = '<h4>Who you are</h4><p>You are the <b>new stagehand</b> at The Meridian arena. It is your first night. Your crew pass opens every door, nobody knows you, and nobody has given you a job, so you can walk anywhere and ask anyone anything.</p>'
+	+ '<h4>Tonight</h4><p><b>NOVA HOUR</b> are playing the last show of their tour. Their singer, <b>Cass Calder</b>, is leaving the band after tonight to go solo, and not everyone is happy about it. On stage with her: Rhea (guitar), Ivy (keys), Sam (bass), Milo (drums). Backstage: June runs the monitors, Tobe runs the lights, Dex manages the tour.</p>'
+	+ '<h4>What happens</h4><p>At <b>' + clock(T.death) + '</b>, in the encore, Cass takes the microphone on the stand and it kills her. Then the night starts again from the first note. You are the only one who remembers.</p>'
+	+ '<h4>Your job</h4><p>Each night lasts one song, about ninety seconds. Work out <b>who</b> made that microphone deadly and <b>how</b>, then use a later night to <b>stop it</b>.</p>'
+	+ '<h4>How to play</h4><p>Follow the <b>gold marker</b>: it always points at your best next lead. Press <b>E</b> on anything with a gold diamond, and on anyone with a gold <b>!</b> over their head. Every clue is saved in your notebook (<b>Tab</b>) with a line saying what it means. When the notebook says you have enough, open <b>Make your case</b>.</p>';
+
 // ---------- screens ----------
 function card(html, starts) {
 	mode = "card"; const el = $("card"); el.style.display = "grid";
 	el.firstElementChild.innerHTML = html + '<div class="starts">' + starts.map((st, i) => '<button data-i="' + i + '">' + st[0] + "</button>").join("") + "</div>";
-	el.querySelectorAll("button").forEach((b) => (b.onclick = () => { el.style.display = "none"; begin(starts[+b.dataset.i][1]); }));
+	el.querySelectorAll("button").forEach((b) => (b.onclick = () => { const go = starts[+b.dataset.i][1]; if (typeof go === "function") return go(); el.style.display = "none"; begin(go); }));
 	if (document.pointerLockElement) document.exitPointerLock();
 }
 function begin(at) {
 	s.flags = {}; sch = buildSchedules(s.flags); t = at; dead = false; zap = 0; endShown = false; verdict = null;
-	player.x = 0; player.z = 21; player.y = 0; player.vx = player.vz = player.vy = 0; player.ground = true; player.yaw = 0; player.pitch = 0; heard.clear(); voice.stop();
+	player.x = 0; player.z = 21; player.y = 0; player.vx = player.vz = player.vy = 0; player.ground = true; player.yaw = 0; player.pitch = 0; heard.clear(); voice.stop(); for (const k in told) delete told[k];
 	for (const id in folk) folk[id].lie = 0;
 	canvas.classList.remove("dead"); $("hudwrap").style.display = "block"; mode = "play";
 	audio.init(); audio.resume(); audio.seek(t); lockPointer();
@@ -162,9 +178,9 @@ function begin(at) {
 function nextLoop() {
 	s.loop++; save();
 	const first = s.loop === 2;
-	card(first ? "<h2>3:04</h2><p>Cass Calder is dead. The stand mic was live.</p><p>And then the house lights are down again, the crowd is waiting, and the band hasn't walked on yet. Nobody else remembers.</p><p>You have one song. Find out who made that microphone lethal, and stop it.</p>"
+	card(first ? "<h2>" + clock(T.death) + "</h2><p>Cass Calder is dead. The stand mic was live.</p><p>And then the house lights are down again, the crowd is waiting, and the band hasn't walked on yet. Nobody else remembers.</p><p>You have ninety seconds a night. Follow the gold marker, find out who made that microphone lethal, and stop it.</p>"
 		: "<h2>Again.</h2><p>Night " + s.loop + ". Everyone will be exactly where they were. You won't.</p><p style=\"color:rgba(255,255,255,.6);font-size:16px\">" + objective(s) + "</p>",
-		first ? [["From the top", 0]] : [["From the top · 0:00", 0], ["Second verse · 1:12", 72], ["Just before the blackout · 2:00", 120]]);
+		first ? [["From the top", 0]] : [["From the top · 0:00", 0], ["Second chorus · " + clock(T.chorus2), T.chorus2], ["Just before the blackout · " + clock(T.bridge - 4), T.bridge - 4]]);
 }
 function ending() {
 	if (endShown) return; endShown = true; mode = "end"; s.saved++; save();
@@ -180,7 +196,7 @@ function ending() {
 function startGame() {
 	if ($("title").style.display === "none") return;
 	$("title").style.display = "none"; audio.init(); audio.resume();
-	if (s.loop > 1) nextLoopResume(); else card('<p class="eyebrow">The Meridian · sold out</p><h2>First night on the job.</h2><p>You are the new stagehand. Your laminate opens every door in the building. NOVA HOUR walk on in ten seconds for the last show of the tour.</p><p>Nobody has given you anything to do. Watch the show.</p>', [["Walk out onto the floor", 0]]);
+	if (s.loop > 1) nextLoopResume(); else card('<p class="eyebrow">Briefing · 1 of 2</p><div class="brief">' + BRIEF.split("<h4>What happens")[0] + "</div>", [["Next", () => card('<p class="eyebrow">Briefing · 2 of 2</p><div class="brief"><h4>What happens' + BRIEF.split("<h4>What happens")[1] + "</div>", [["Walk out onto the floor", 0]])]]);
 }
 // The title and the cards also advance on a click anywhere or on Enter / Space.
 $("title").addEventListener("click", (e) => { if (e.target.id !== "wipe") startGame(); });
@@ -218,6 +234,51 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => { keys[e.code] = false; if (e.code === "KeyW") sprintLatch = false; });
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+
+// ---------- the lead ----------
+// One best next step at every moment, as a place in the world and a sentence. This is what the gold marker and the top bar show.
+const thing = (id) => THINGS.find((q) => q.id === id);
+function lead() {
+	const c = s.clues, pr = proof(c), P = (id) => folk[id].now || { x: 0, z: 0, y: 0 }, at = (id, say) => ({ x: thing(id).x, z: thing(id).z, say }), to = (id, say) => ({ x: P(id).x, z: P(id).z, y: P(id).y, say, who: id });
+	const ivy = P("ivy"), cass = P("cass"), rhea = P("rhea"), june = P("june"), ivyOff = ivy.y < 0.5;
+	if (prevented()) return { say: "It's done. Watch the encore." };
+	if (dead) return { say: "Too late tonight. The night will start again in a moment." };
+	if (s.solved) {
+		if (t < T.juneLeaves - 1) return to("june", "Warn June Park at her desk before " + clock(T.juneLeaves) + ". Press E, then pick the gold answer.");
+		if (cass.y < 0.5 && t < T.swapDone) return to("cass", "Warn Cass. She is in the west wing right now.");
+		if (t >= T.swapDone - 0.4) return at("distro", "Fix it yourself: examine the power distro and pull the red-tape cable.");
+		return at("distro", "Go to the power distro in the east wing. You can fix it at " + clock(T.swapDone) + ".");
+	}
+	if (pr.weapon + pr.cable + pr.who >= 2) return { say: "You have enough. Press Tab, open Make your case, name Ivy Sol and the faulty cable." };
+	// things that are happening right now come first
+	if (!pr.who && !s.flags.juneWarned && t >= T.ivyLeavesShop - 1 && t <= T.swapDone) return to("ivy", "Ivy is heading for the power distro in the dark. Watch what she does.");
+	if (!pr.cable && ivyOff && t >= T.ivyLeaves && t <= T.ivyLeavesShop) return to("ivy", "Ivy Sol just walked off stage in the middle of the song. Follow her.");
+	if (!pr.weapon && t >= T.swapDone - 0.4 && t < T.death) return at("distro", "Examine the power distro NOW. Something changed in the blackout.");
+	if (!pr.who && rhea.y < 0.5 && t > T.swapStart - 3 && t < T.swapDone) return to("rhea", "Ask Rhea who just went past her.");
+	if (!pr.cable && t >= T.cableTaken && t < T.bridge + 4) return at("rack", "Check the cable hooks in the tech shop. Something is missing.");
+	// otherwise work through the building
+	if (!c.distroBefore && !c.distroAfter && t < T.swapDone - 0.4) return at("distro", "Start at the power distro in the east wing. It feeds the stand mic.");
+	if (!c.power && june.x > 10 && !june.moving) return to("june", "Ask June Park what the box on the wall does.");
+	if (!c.cableBefore && t < T.cableTaken) return at("rack", "Look at the cable hooks in the tech shop, backstage.");
+	if (!c.letter) return at("letter", "Read the letter in the green room. It explains why someone wants Cass dead.");
+	if (!c.fohKeys && t >= T.ivyLeaves && t < T.build) return at("console", "Check the sound console at front of house. Is anyone really playing the keys?");
+	if (!c.radio && t >= T.radioCall) return at("radio", "Read June's radio log. Who called her away?");
+	if (!c.setlist) return at("setlist", "Read the setlist in the west wing.");
+	if (!c.insurance) return at("folder", "Look at the blue folder in the production office.");
+	if (t < T.ivyLeaves) return { x: 10.9, z: -16, say: "Wait backstage by the east wing. Ivy walks off stage at " + clock(T.ivyLeaves) + ". Follow her." };
+	return at("distro", "Watch the power distro in the east wing during the blackout.");
+}
+let leadNow = { say: "" }, leadT = 0;
+const way = { el: $("way"), lab: $("way").lastElementChild };
+function drawWay() {
+	const L = leadNow; if (!L || L.x === undefined || mode !== "play" || bookOpen || dlg.open) { way.el.style.opacity = 0; return; }
+	v3.set(L.x, (L.y || 0) + (L.who ? 2.25 : 1.5), L.z); const dist = Math.hypot(L.x - player.x, L.z - player.z); v3.project(camera);
+	let x = v3.x, y = v3.y; const behind = v3.z > 1; if (behind) { x = -x; y = -y; }
+	const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.82;
+	if (off) { const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.82, 0.0001); x /= m; y /= m; if (behind && Math.abs(x) < 0.9) x = x >= 0 ? 0.9 : -0.9; }
+	way.el.style.opacity = dist < 2.2 && !off ? 0.35 : 1; way.el.style.left = (x * 0.5 + 0.5) * 100 + "%"; way.el.style.top = (-y * 0.5 + 0.5) * 100 + "%";
+	way.el.classList.toggle("off", off); way.lab.textContent = Math.round(dist) + " m" + (off ? (behind ? " · behind you" : "") : "");
+}
 
 // ---------- interaction ----------
 let target = null;
@@ -268,7 +329,7 @@ function frame(now) {
 		const mv = move(dt, dlg.open); moving = mv.speed; running = mv.sprint && mv.speed > 5; if (player.ground) walkPh += mv.speed * dt * 1.5;
 		if (dlg.open && Math.hypot(dlg.x - player.x, dlg.z - player.z) > 4.2) closeDialog();
 		// the death
-		if (!dead && !prevented() && t >= T.death) { dead = true; zap = 1; canvas.classList.add("dead"); give("death"); $("fade").style.transition = "none"; $("fade").style.opacity = 0.9; requestAnimationFrame(() => { $("fade").style.transition = "opacity 1.6s"; $("fade").style.opacity = 0; }); subtitle("3:04", 6); }
+		if (!dead && !prevented() && t >= T.death) { dead = true; zap = 1; canvas.classList.add("dead"); give("death"); $("fade").style.transition = "none"; $("fade").style.opacity = 0.9; requestAnimationFrame(() => { $("fade").style.transition = "opacity 1.6s"; $("fade").style.opacity = 0; }); subtitle(clock(T.death), 6); }
 		if (dead && t >= T.loopEnd) nextLoop();
 		if (prevented() && t >= T.finaleEnd) ending();
 	}
@@ -286,21 +347,22 @@ function frame(now) {
 		if (id === "cass" && dead) { P.lie = Math.min(1, P.lie + dt * 1.8); pose = "grab"; }
 		const pdx = player.x - p.x, pdz = player.z - p.z, pd = Math.hypot(pdx, pdz), look = {};
 		if (pd < 4.5 && Math.abs(p.y) < 0.5) { let a = Math.atan2(pdx, pdz) - P.g.rotation.y; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) < 1.9) { look.lookY = a; look.lookX = -0.08; } }
-		look.talking = voice.speaking(id); if (dlg.open && dlg.person === id && look.lookY === undefined) { let a = Math.atan2(pdx, pdz) - P.g.rotation.y; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; look.lookY = a; look.lookX = -0.05; }
+		look.rate = 1.5; look.talking = voice.speaking(id); if (dlg.open && dlg.person === id && look.lookY === undefined) { let a = Math.atan2(pdx, pdz) - P.g.rotation.y; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; look.lookY = a; look.lookX = -0.05; }
 		animate(P, pose, now / 1000, beat, energy, look);
-		if (P.cable) P.cable.visible = t >= T.cableTaken && t < (s.flags.juneWarned ? 150 : T.swapDone);
+		if (P.cable) P.cable.visible = t >= T.cableTaken && t < (s.flags.juneWarned ? 150 * K : T.swapDone);
+		P.bang.material.opacity += ((P.hasNew && live && !dlg.open && pd < 45 ? 1 : 0) - P.bang.material.opacity) * 0.2; P.bang.position.y = 2.46 + Math.sin(now / 260 + p.x) * 0.04;
 		if (P.tag) { const dd = Math.hypot(p.x - player.x, p.z - player.z); P.tag.material.opacity += ((dd < 5.5 && live && !(dlg.open && dlg.person) ? 1 : 0) - P.tag.material.opacity) * 0.2; }
 	}
 
 	if (live) {
 		// what you witness just by being there
 		const ivy = folk.ivy.now, di = Math.hypot(ivy.x - player.x, ivy.z - player.z), zi = zoneAt(ivy.x, ivy.z);
-		if (t >= T.cableTaken - 4 && t <= T.ivyLeavesShop && zi === "shop" && (zone === "shop" || (zone === "corridor" && di < 7)) && di < 11) give("sawIvyShop");
-		if (!s.flags.juneWarned && t >= T.swapStart && t <= T.swapDone && (zone === "wingE" || zone === "corridor") && di < 11) give("sawIvyDistro");
-		if (t > T.bridge + 2 && t < T.build && Math.hypot(folk.dex.now.x - player.x, folk.dex.now.z - player.z) < 6) give("dexAlibi");
-		if (!s.flags.juneWarned && t > T.juneLeaves + 6 && t < T.build && Math.hypot(16.3 - player.x, -10.5 - player.z) < 5) give("juneAway");
+		if (t >= T.cableTaken - 2 && t <= T.ivyLeavesShop && zi === "shop" && (zone === "shop" || zone === "corridor") && di < 15) give("sawIvyShop");
+		if (!s.flags.juneWarned && t >= T.swapStart && t <= T.swapDone && (zone === "wingE" || zone === "corridor" || zone === "stage") && di < 16) give("sawIvyDistro");
+		if (t > T.bridge + 1 && t < T.build && Math.hypot(folk.dex.now.x - player.x, folk.dex.now.z - player.z) < 9) give("dexAlibi");
+		if (!s.flags.juneWarned && t > T.juneLeaves + 3 && t < T.build && Math.hypot(16.3 - player.x, -10.5 - player.z) < 7) give("juneAway");
 		for (const [a, b, who, text, clue] of OVERHEARD) if (t >= a && t < b) { const p = folk[who].now; if (Math.hypot(p.x - player.x, p.z - player.z) < 8 && zoneAt(p.x, p.z) === zone) { if (who !== "june" || !s.flags.juneWarned) { subtitle(text, 0.4); if (!heard.has(text) && !dlg.person) { heard.add(text); const q = text.match(/"([^"]+)"/); hearFrom(who, q ? q[1] : text, true, /radio:/.test(text) ? "radio" : who); } } give(clue); } }
-		if (s.flags.juneWarned && t > 146 && t < 150.5 && (zone === "wingE" || zone === "corridor")) subtitle("June: \"Ivy. Shouldn't you be on stage? What's that in your hand?\"", 0.4);
+		if (s.flags.juneWarned && t > 146 * K && t < 150.5 * K && (zone === "wingE" || zone === "corridor")) subtitle("June: \"Ivy. Shouldn't you be on stage? What's that in your hand?\"", 0.4);
 
 		target = dlg.open ? null : findTarget();
 		let label = "";
@@ -308,7 +370,14 @@ function frame(now) {
 		$("cross").style.opacity = dlg.open || view ? 0 : 1;
 		hud.prompt.style.opacity = label ? 1 : 0; if (label) hud.prompt.innerHTML = "<kbd>E</kbd>" + label;
 		hud.clock.textContent = clock(t); hud.sec.textContent = dead ? "Show stopped" : sectionAt(t)[1]; hud.bar.style.setProperty("--p", Math.min(100, t / T.loopEnd * 100) + "%");
-		hud.goal.textContent = objective(s); hud.meta.innerHTML = "Night <b>" + s.loop + "</b> &nbsp;·&nbsp; Clues <b>" + s.order.length + "</b>" + (s.solved ? " &nbsp;·&nbsp; <b>Solved</b>" : "");
+		if (now - leadT > 300) {
+			leadT = now; leadNow = lead();
+			for (const id in folk) { const p = folk[id].now, d = p && !p.moving && p.y < 0.5 ? talk(id, s, t, p) : null; folk[id].hasNew = !!d && ((d.give && !s.clues[d.give]) || (d.options || []).some((o) => (o.clue && !s.clues[o.clue]) || o.flag)); }
+			for (const th of THINGS) { const d = th.use(), fresh = (d.give && !s.clues[d.give]) || (d.options || []).length > 0; const m = world.markers[th.id]; if (m) m.userData.fresh = fresh; }
+		}
+		if (!told.ivy && !s.solved && t >= T.ivyLeaves && t < T.ivyLeaves + 2) { told.ivy = true; toast("Look", "Ivy Sol just left the stage", "Her keyboard is still playing. Follow her."); }
+		if (!told.dark && !s.solved && !s.flags.juneWarned && t >= T.swapStart - 3 && t < T.swapStart) { told.dark = true; toast("Blackout", "Someone is at the power distro", "East wing. Go and see who."); }
+		hud.goal.textContent = leadNow.say || objective(s); hud.meta.innerHTML = "Night <b>" + s.loop + "</b> &nbsp;·&nbsp; Clues <b>" + s.order.length + "</b>" + (s.solved ? " &nbsp;·&nbsp; <b>Solved</b>" : "");
 		if (performance.now() > subUntil) hud.sub.style.opacity = 0;
 	}
 
@@ -340,6 +409,7 @@ function frame(now) {
 	audio.listen(camera.position.x, camera.position.y, camera.position.z, camera.rotation.y);
 	audio.duck += ((voice.speaking() ? 0.42 : 1) - audio.duck) * Math.min(1, dt * 6);
 
+	drawWay();
 	const cass = folk.cass.now;
 	world.update({ cam: camera.position, px: player.x, pz: player.z, t, dt, dead, zap, cass, swapped: swapped(), cableTaken: t >= T.cableTaken, finale: prevented() && t >= T.final, near: (x, z) => Math.hypot(x - player.x, z - player.z) });
 	const stageDx = -player.x, stageDz = -12 - player.z, ang = Math.atan2(stageDx, -stageDz) - player.yaw;

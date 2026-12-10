@@ -200,7 +200,7 @@ export function buildWorld(scene, quality) {
 
 	// ---------- interact markers ----------
 	const markers = {};
-	const marker = (id, x, y, z) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.9 })); m.position.set(x, y, z); scene.add(m); markers[id] = m; };
+	const marker = (id, x, y, z) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.95 })); m.position.set(x, y, z); m.userData.y = y; m.userData.fresh = true; const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false })); beam.position.y = 0.2; m.add(beam); m.userData.beam = beam; scene.add(m); markers[id] = m; };
 	marker("distro", 19.25, 1.75, -14.1); marker("radio", 17.25, 1.25, -9.95); marker("rack", 8.55, 2.3, -27); marker("letter", -19.5, 1.1, -26.2); marker("folder", 15.6, 1.1, -27.6);
 	marker("console", 1.4, 1.5, 14.6); marker("wingcam", -0.75, 1.95, 14.4); marker("setlist", -10.3, 2.15, -9.6);
 
@@ -274,7 +274,7 @@ export function buildWorld(scene, quality) {
 		phones.material.opacity += ((kind === "bridge" && !c.dead ? 0.95 : 0) - phones.material.opacity) * 0.03;
 		safePlug.visible = !c.swapped; redPlug.visible = redCable.visible = c.swapped; faultyTape.visible = hooks[4].visible = !c.cableTaken;
 		camScreen.material.color.setScalar(kind === "bridge" ? 1.6 : 0.8);
-		for (const id in markers) { const m = markers[id]; m.rotation.y = t * 2; m.position.y += Math.sin(t * 3 + m.position.x) * 0.0008; m.visible = c.near(m.position.x, m.position.z) < 9; }
+		for (const id in markers) { const m = markers[id], f = m.userData.fresh; m.rotation.y = t * 2; m.position.y = m.userData.y + Math.sin(t * 3 + m.position.x) * 0.05; m.visible = c.near(m.position.x, m.position.z) < 40; m.material.opacity = f ? 0.95 : 0.3; m.scale.setScalar(f ? 1 + Math.sin(t * 5) * 0.15 : 0.6); m.userData.beam.visible = f; }
 		confetti.visible = c.finale;
 		if (c.finale) { const a = cGeo.attributes.position; for (let i = 0; i < CN; i++) { let y = a.getY(i); if (y < 0) y = 9 + Math.random() * 3; a.setY(i, y - cVel[i] * c.dt * 1.6); a.setX(i, a.getX(i) + Math.sin(t * 2 + i) * 0.01); } a.needsUpdate = true; }
 		void fohGlow; void barSign; void letter; void folder; void radioLog; void standMic;
